@@ -107,7 +107,7 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 
 - [x] Cold-start schema read → `public.sundial_cache_columns()` (OpenAPI only while the function is missing); a list / search timeout is the 503 with the deadline line, never 200 with no rows; later-chunk error → 500; offset past the end → empty page with the real total; global search logs its timed-out legs — PROGRESS 2026-11-30
 - [ ] **Tim:** paste `sql/2026-11-30_cache_columns.sql` into the Supabase SQL editor (check row: false, false, true)
-- [ ] `lambdas/sundial-sf-query/global-search.test.js`: 4 of 5 fail in `npm test` because its Supabase stub has no `rpc` (one line; Tim to OK the edit)
+- [x] `lambdas/sundial-sf-query/global-search.test.js`: 4 of 5 failed in `npm test` because its Supabase stub had no `rpc` — fixed 2026-11-30 (`5b4bb01`)
 - [ ] Find what still sends the five per-object searches: harmon-crm `main` uses `GET /sf/search`, so an old open tab or another portal build
 
 ## 2026-11-09 — sf-query alarm (`sundial-sf-query-errors`)

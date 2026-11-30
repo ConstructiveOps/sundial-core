@@ -231,7 +231,7 @@ function orMatches(group, row) {
 
 mock.module("../../lib/supabase.js", {
   namedExports: {
-    getSupabaseClient: async () => ({ from: (t) => makeQueryBuilder(t) }),
+    getSupabaseClient: async () => ({ from: (t) => makeQueryBuilder(t), rpc: async () => ({ data: null, error: { code: "PGRST202", message: "no such function" } }) }),
     getSupabaseConfig: async () => ({
       url: "https://supa.example.co",
       serviceRoleKey: "svc",

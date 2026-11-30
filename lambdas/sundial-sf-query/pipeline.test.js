@@ -84,7 +84,7 @@ mock.module("../../lib/supabase.js", {
   namedExports: {
     getSupabaseClient: async () => ({
       from: (t) => builder(t),
-      rpc: async (fn, args) => { ctx.rpc.push({ fn, args }); return { data: ctx.rpcResult, error: null }; },
+      rpc: async (fn, args) => { if (fn === "sundial_cache_columns") return { data: null, error: { code: "PGRST202", message: "no such function" } }; ctx.rpc.push({ fn, args }); return { data: ctx.rpcResult, error: null }; },
     }),
     getSupabaseConfig: async () => ({ url: "https://supa.example.co", serviceRoleKey: "svc" }),
   },

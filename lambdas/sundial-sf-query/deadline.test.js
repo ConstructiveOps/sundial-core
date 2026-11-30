@@ -21,6 +21,7 @@ const ctx = {
   queries: [],
   // table -> { data, count, error } for the list query, or a function(rec) returning one / a promise
   answer: {},
+  rpc: async () => ({ data: { sundial_estimate_cache: ESTIMATE_COLS, sundial_customer_cache: ["sf_id", "client_sf_id", "created_date", "name", "first_name"] }, error: null }),
   sfQuery: null, // optional override (soql) => Promise
 };
 function reset() {
@@ -75,7 +76,7 @@ function makeBuilder(table) {
 }
 mock.module("../../lib/supabase.js", {
   namedExports: {
-    getSupabaseClient: async () => ({ from: (t) => makeBuilder(t) }),
+    getSupabaseClient: async () => ({ from: (t) => makeBuilder(t), rpc: async (fn) => ctx.rpc(fn) }),
     getSupabaseConfig: async () => ({ url: "https://supa.example.co", serviceRoleKey: "svc" }),
   },
 });
@@ -335,4 +336,165 @@ test("an empty filtered page on a WARM tenant answers empty from the cache — n
   assert.equal(body.source, "cache");
   assert.equal(body.total, 0);
   assert.equal(ctx.soql.length, 0);
+});
+
+// --- 2026-11-30: a failed cache read is never an empty list ------------------------------
+
+const TIMEOUT = { message: "AbortError: Supabase request timed out after 10 s", code: "" };
+const BODY_STALL = { message: "TimeoutError: The operation was aborted due to timeout", code: "" };
+const isHead = (rec) => rec.ops.some(([op, , opts]) => op === "select" && opts?.head);
+const FILTERED = { field: "Is_Template__c", value: "true" };
+const LISTS = [["no filter", {}], ["the single filter", FILTERED], ["f[]", { "f[name]": "EST-1" }]];
+const estimateQueries = () => ctx.queries.filter((q) => q.table === "sundial_estimate_cache");
+const row = (i) => ({ sf_id: `a1E${i}`, client_sf_id: TENANT, is_stale: false, last_synced_at: new Date().toISOString() });
+
+function assertOne503(res, lines, timedOut) {
+  assert.equal(res.statusCode, 503);
+  assert.deepEqual(JSON.parse(res.body), { error: "upstream_timeout", code: "UPSTREAM_TIMEOUT" });
+  const dl = deadlineLines(lines);
+  assert.equal(dl.length, 1);
+  assert.equal(dl[0].cause, "call");
+  assert.deepEqual(dl[0].timedOut, timedOut);
+}
+
+for (const [name, qs] of LISTS) {
+  test(`list timeout (${name}): 503 and one deadline line, no probe, no Salesforce — never 200 with no rows`, async () => {
+    ctx.answer.sundial_estimate_cache = (rec) => {
+      if (isHead(rec)) return { data: null, count: 412, error: null }; // a probe would say "warm tenant"
+      noteUpstreamTimeout("Supabase GET sundial_estimate_cache");
+      return { data: null, count: null, error: TIMEOUT };
+    };
+    const { result, lines } = await captureLogs(() => handler(listEvent(qs), shortContext(5_000)));
+    assertOne503(result, lines, ["Supabase GET sundial_estimate_cache"]);
+    assert.equal(estimateQueries().length, 1);
+    assert.equal(ctx.soql.length, 0);
+  });
+
+  test(`list body stall (${name}): the same 503, with nothing noted in timedOut`, async () => {
+    ctx.answer.sundial_estimate_cache = (rec) => (isHead(rec) ? { data: null, count: 412, error: null } : { data: null, count: null, error: BODY_STALL });
+    const { result, lines } = await captureLogs(() => handler(listEvent(qs), shortContext(5_000)));
+    assertOne503(result, lines, []);
+    assert.equal(ctx.soql.length, 0);
+  });
+
+  test(`offset past the end (${name}): an empty page with the REAL total, same filters, no Salesforce`, async () => {
+    ctx.answer.sundial_estimate_cache = (rec) =>
+      isHead(rec) ? { data: null, count: 37, error: null } : { data: null, count: null, error: { code: "PGRST103", message: "Requested range not satisfiable" } };
+    const res = await handler(listEvent({ ...qs, limit: "50", offset: "3000" }), shortContext(5_000));
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res.body), { source: "cache", count: 0, total: 37, limit: 50, offset: 3000, hasMore: false, records: [] });
+    assert.equal(ctx.soql.length, 0);
+    const [page, count] = estimateQueries();
+    const narrowing = (rec) => rec.ops.filter(([op]) => ["eq", "or", "in", "is", "not"].includes(op));
+    assert.deepEqual(narrowing(count), narrowing(page), "counted with the page's own filters");
+    assert.ok(narrowing(count).some(([, c, v]) => c === "client_sf_id" && v === TENANT));
+    assert.equal(estimateQueries().length, 2);
+  });
+}
+
+test("offset past the end, and the count fails: a timeout is the 503, anything else a 500", async () => {
+  for (const [error, status] of [[TIMEOUT, 503], [{ code: "XX000", message: "boom" }, 500]]) {
+    reset();
+    ctx.answer.sundial_estimate_cache = (rec) =>
+      isHead(rec) ? { data: null, count: null, error } : { data: null, count: null, error: { code: "PGRST103", message: "Requested range not satisfiable" } };
+    const { result } = await captureLogs(() => handler(listEvent({ offset: "3000" }), shortContext(5_000)));
+    assert.equal(result.statusCode, status);
+    assert.equal(ctx.soql.length, 0);
+  }
+});
+
+test("a LATER chunk fails: a timeout is the 503, anything else a 500 — never a partial page", async () => {
+  for (const [error, status] of [[TIMEOUT, 503], [{ code: "XX000", message: "boom" }, 500]]) {
+    reset();
+    ctx.answer.sundial_estimate_cache = (rec) =>
+      rec.ops.some(([op, from]) => op === "range" && from === 0)
+        ? { data: Array.from({ length: 1000 }, (_, i) => row(i)), count: 1500, error: null }
+        : { data: null, count: null, error };
+    const { result, lines } = await captureLogs(() => handler(listEvent({ limit: "5000" }), shortContext(5_000)));
+    assert.equal(result.statusCode, status);
+    assert.equal(deadlineLines(lines).length, status === 503 ? 1 : 0);
+    assert.equal(ctx.soql.length, 0);
+  }
+});
+
+for (const [name, qs] of LISTS) {
+  test(`any other first-chunk error (${name}): the Salesforce fallback, never the empty 200`, async () => {
+    ctx.answer.sundial_estimate_cache = (rec) => (isHead(rec) ? { data: null, count: 412, error: null } : { data: null, count: null, error: { code: "PGRST003", message: "Timed out acquiring connection from connection pool." } });
+    const { result, lines } = await captureLogs(() => handler(listEvent(qs), shortContext(5_000)));
+    assert.equal(result.statusCode, 200);
+    assert.equal(JSON.parse(result.body).source, "salesforce");
+    assert.equal(estimateQueries().filter(isHead).length, 0, "no probe");
+    assert.equal(deadlineLines(lines).length, 0);
+  });
+}
+
+test("the probe itself times out: 503, not a Salesforce read", async () => {
+  ctx.answer.sundial_estimate_cache = (rec) => (isHead(rec) ? { data: null, count: null, error: TIMEOUT } : { data: [], count: 0, error: null });
+  const { result, lines } = await captureLogs(() => handler(listEvent(FILTERED), shortContext(5_000)));
+  assertOne503(result, lines, []);
+  assert.equal(ctx.soql.length, 0);
+});
+
+test("the list search (?q=): a timeout or a body stall is the 503 with the line; another error stays a plain 500", async () => {
+  for (const [error, status] of [[TIMEOUT, 503], [BODY_STALL, 503], [{ code: "XX000", message: "boom" }, 500]]) {
+    reset();
+    ctx.answer.sundial_estimate_cache = { data: null, count: null, error };
+    const { result, lines } = await captureLogs(() => handler(listEvent({ q: "Ann" }), shortContext(5_000)));
+    assert.equal(result.statusCode, status, error.message);
+    assert.equal(deadlineLines(lines).length, status === 503 ? 1 : 0);
+  }
+});
+
+// --- global search: a timed-out leg leaves one line ---------------------------------------
+
+function searchEvent(objects) {
+  return {
+    requestContext: { http: { method: "GET" } },
+    rawPath: "/sf/search",
+    pathParameters: null,
+    queryStringParameters: { q: "Ann", objects },
+    headers: { authorization: "Bearer test.jwt", origin: "http://localhost:5173" },
+  };
+}
+
+test("global search: legs that time out write ONE deadline line; the answer is unchanged", async () => {
+  ctx.answer.sundial_estimate_cache = { data: null, count: null, error: TIMEOUT };
+  ctx.answer.sundial_customer_cache = { data: null, count: null, error: BODY_STALL };
+  const { result, lines } = await captureLogs(() => handler(searchEvent("customer,estimate"), shortContext(5_000)));
+  assert.equal(result.statusCode, 200);
+  const body = JSON.parse(result.body);
+  for (const k of ["customer", "estimate"]) assert.deepEqual(body.groups[k], { count: 0, total: 0, records: [], error: true });
+  const dl = deadlineLines(lines);
+  assert.equal(dl.length, 1);
+  assert.equal(dl[0].cause, "call");
+  assert.equal(dl[0].route, "GET /sf/search");
+  assert.equal(dl[0].phase, "route:search");
+});
+
+test("global search: one leg times out, the other still answers; a leg's other error writes no line", async () => {
+  const good = { data: [{ sf_id: "a1P1", name: "Ann" }], count: 1, error: null };
+  for (const [error, n] of [[TIMEOUT, 1], [{ code: "XX000", message: "boom" }, 0]]) {
+    reset();
+    ctx.answer.sundial_customer_cache = good;
+    ctx.answer.sundial_estimate_cache = { data: null, count: null, error };
+    const { result, lines } = await captureLogs(() => handler(searchEvent("customer,estimate"), shortContext(5_000)));
+    const { groups } = JSON.parse(result.body);
+    assert.equal(result.statusCode, 200);
+    assert.equal(groups.customer.total, 1);
+    assert.equal(groups.estimate.error, true);
+    assert.equal(deadlineLines(lines).length, n);
+  }
+});
+
+test("global search cut off by the deadline: its legs timing out LATER write no second line", async () => {
+  const stall = hangingCall("Supabase GET sundial_estimate_cache");
+  ctx.answer.sundial_estimate_cache = () => stall.run();
+  const { result, lines } = await captureLogs(async () => {
+    const res = await handler(searchEvent("estimate"), shortContext(40));
+    stall.release({ data: null, count: null, error: TIMEOUT });
+    await new Promise((r) => setTimeout(r, 20));
+    return res;
+  });
+  assert.equal(result.statusCode, 503);
+  assert.deepEqual(deadlineLines(lines).map((l) => l.cause), ["deadline"]);
 });

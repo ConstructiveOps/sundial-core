@@ -1020,6 +1020,7 @@ async function handleCacheSearch({ supabase, cacheTable, columnSet, tenantId, se
   const { data, count, error } = await cq;
   if (error) {
     console.error("cache search error:", error.message);
+    if (isUpstreamTimeout(error)) throw error; // -> 503 + the deadline line (2026-11-30)
     return jsonResponse(500, cors, { error: "server_error" });
   }
   // Drop null-valued keys before responding (see projectListRow). SEARCH_CAP is
@@ -1132,7 +1133,7 @@ async function globalSearchLeg({ supabase, objectKey, tenantId, access, enforcin
   return { count: records.length, total: count ?? records.length, records };
 }
 
-async function handleGlobalSearch({ supabase, tenantId, access, enforcing, qs, cors }) {
+async function handleGlobalSearch({ supabase, tenantId, access, enforcing, qs, cors, timer, store }) {
   const term = sanitizeSearchTerm(qs.q);
   if (!term) {
     return jsonResponse(400, cors, { error: "search_term_required", code: "SEARCH_TERM_REQUIRED" });
@@ -1140,14 +1141,19 @@ async function handleGlobalSearch({ supabase, tenantId, access, enforcing, qs, c
   const objects = globalSearchObjects(qs.objects);
   const limit = globalSearchLimit(qs.limit);
   // Every leg at once; one leg's failure is its own `error: true`, never the response's.
+  let legTimedOut = false;
   const legs = await Promise.all(objects.map(async (objectKey) => {
     try {
       return [objectKey, await globalSearchLeg({ supabase, objectKey, tenantId, access, enforcing, term, limit })];
     } catch (e) {
+      if (isUpstreamTimeout(e)) legTimedOut = true;
       console.error("global search leg failed:", e?.message || String(e));
       return [objectKey, { count: 0, total: 0, records: [], error: true }];
     }
   }));
+  // ONE deadline line however many legs timed out (2026-11-30): the answer is still a 200,
+  // so without it the alarm never sees these. Silent if the request was already cut off.
+  if (legTimedOut && !store.settled) logUpstreamTimeout("call", timer, store);
   const groups = Object.fromEntries(legs);
   return jsonResponse(200, cors, {
     source: "cache",
@@ -1492,10 +1498,10 @@ async function handleListRead(ctx) {
   //    ?fields=list narrows the SELECT itself to the screen's columns (+ control
   //    columns) — see LIST_PROJECTION.
   const listSelect = listColumns ? buildProjectedSelect(listColumns, columnSet) : buildListSelect(columnSet);
-  const makeCacheQuery = (withCount) => {
+  const makeCacheQuery = (withCount, head = false) => {
     let q = supabase
       .from(cacheTable)
-      .select(listSelect, withCount ? { count: "exact" } : {})
+      .select(head ? "sf_id" : listSelect, head ? { count: "exact", head: true } : withCount ? { count: "exact" } : {})
       .eq("client_sf_id", tenantId);
     // ENFORCE FIRST. Applied before every caller filter below, and to the COUNT as well
     // as the page -- the same builder produces both, so `total` is scoped by
@@ -1540,7 +1546,27 @@ async function handleListRead(ctx) {
     total,
     error: cacheErr,
   } = await fetchCacheRange(makeCacheQuery, offset, limit);
-  if (cacheErr) console.error("cache read error (list):", cacheErr.message);
+  if (cacheErr) {
+    // Offset past the end of the list (the rows shrank between pages): PostgREST answers
+    // 416, which is an empty page, not a failure. Salesforce must not be asked — its OFFSET
+    // is clamped to 2000, so it could answer with the wrong rows. The total is counted
+    // again with the same filters.
+    if (cacheErr.code === "PGRST103" && pageRows.length === 0) {
+      const { count, error: countErr } = await makeCacheQuery(true, true);
+      if (countErr) {
+        console.error("cache count error (list, past the end):", countErr.message);
+        if (isUpstreamTimeout(countErr)) throw countErr;
+        return jsonResponse(500, cors, { error: "server_error" });
+      }
+      return jsonResponse(200, cors, { source: "cache", count: 0, total: count ?? 0, limit, offset, hasMore: false, records: [] });
+    }
+    console.error("cache read error (list):", cacheErr.message);
+    // A timeout is never an empty list or a cold cache: 503 + the deadline line (2026-11-30).
+    if (isUpstreamTimeout(cacheErr)) throw cacheErr;
+    // A later chunk failed: the rows in hand are PART of the page, and the Salesforce
+    // fallback (500 rows) cannot replace it.
+    if (pageRows.length > 0) return jsonResponse(500, cors, { error: "server_error" });
+  }
 
   // c. Cold cache for this tenant/object (nothing cached yet) -> page-aware SF
   //    fallback + populate. Rare now that cache-sync's full resync backfills, but
@@ -1562,13 +1588,17 @@ async function handleListRead(ctx) {
   //    (?field=Is_Template__c&value=true) on a tenant with no templates went to
   //    Salesforce on every open. Only when the filter column is cached — otherwise the
   //    cache query did not apply it and an empty page already means an empty tenant.
+  //
+  //    Only when the cache read SUCCEEDED (2026-11-30): a failed read has no rows either, and
+  //    used to answer this 200 with zero records.
   const singleFilterApplied = !!(filterColumn && columnSet.has(filterColumn));
-  if ((total ?? 0) === 0 && (!pageRows || pageRows.length === 0) && (callerFilters.active || singleFilterApplied)) {
+  if (!cacheErr && (total ?? 0) === 0 && (!pageRows || pageRows.length === 0) && (callerFilters.active || singleFilterApplied)) {
     const { count: tenantRows, error: probeErr } = await supabase
       .from(cacheTable)
       .select("sf_id", { count: "exact", head: true })
       .eq("client_sf_id", tenantId)
       .limit(1);
+    if (isUpstreamTimeout(probeErr)) throw probeErr;
     if (!probeErr && (tenantRows ?? 0) > 0) {
       logFreshness({ mode: "n/a", objectKey }, { path: "list", rows: 0, offset, stale: 0, soql: 0, filters: callerFilters.any.length + callerFilters.not.length + (singleFilterApplied ? 1 : 0) });
       return jsonResponse(200, cors, { source: "cache", count: 0, total: 0, limit, offset, hasMore: false, records: [] });
@@ -2372,6 +2402,8 @@ async function handleRequest({ event, method, headers, cors, timer, store }) {
         enforcing,
         qs: event.queryStringParameters || {},
         cors,
+        timer,
+        store,
       });
     }
 

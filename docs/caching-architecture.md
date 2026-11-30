@@ -405,6 +405,15 @@ Alerts on:
 
 ---
 
+### How a read learns a cache table's columns (2026-11-30)
+
+`sundial-sf-query` and `sundial-dealer` call `getCacheColumns` (`lib/cache-read.js`): one
+`public.sundial_cache_columns()` read per container (`sql/2026-11-30_cache_columns.sql`,
+service role only). PostgREST's OpenAPI document is read only while that function does not
+exist (`PGRST202`), never after a timeout or another error. The sync, the welcome call and
+`lib/cache-row.js` still read the OpenAPI document. A failed cache read is never served as
+an empty list: an upstream timeout is `503 UPSTREAM_TIMEOUT`, a later chunk's error a 500.
+
 ## Implementation Phasing
 
 Phase 1 implementation includes:

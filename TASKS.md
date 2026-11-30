@@ -103,13 +103,20 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] All three run by Tim 2026-11-09, checks passed. **Verified live:** `node scripts/verify-report-run.mjs` — 132 checks, all passed (extended with section I: page map, records vs rows, catalog flags, values vs a grouped count, q, refusals, 403s; the CSV header now expects the link column and the first row's customer link is checked).
 - [ ] harmon-crm: link cells from `records` + `/reports/types` `recordPath` / `linkVia`; a value picker on `valuesLookup` fields (`GET /reports/values`); then a feature-inventory row for each
 
+## 2026-11-30 — sf-query alarm #3 (`sundial-sf-query-upstream-timeouts`)
+
+- [x] Cold-start schema read → `public.sundial_cache_columns()` (OpenAPI only while the function is missing); a list / search timeout is the 503 with the deadline line, never 200 with no rows; later-chunk error → 500; offset past the end → empty page with the real total; global search logs its timed-out legs — PROGRESS 2026-11-30
+- [ ] **Tim:** paste `sql/2026-11-30_cache_columns.sql` into the Supabase SQL editor (check row: false, false, true)
+- [ ] `lambdas/sundial-sf-query/global-search.test.js`: 4 of 5 fail in `npm test` because its Supabase stub has no `rpc` (one line; Tim to OK the edit)
+- [ ] Find what still sends the five per-object searches: harmon-crm `main` uses `GET /sf/search`, so an old open tab or another portal build
+
 ## 2026-11-09 — sf-query alarm (`sundial-sf-query-errors`)
 
 - [x] Upstream time budgets (token 15 s, query `SF_FETCH_TIMEOUT_MS` / 60 s, secret 10 s) + per-request `req: start` / `req: slow` lines + `sfBody` in the error logs — 2026-11-09 (PROGRESS). **Tim:** set `SF_FETCH_TIMEOUT_MS=25000` on `sundial-sf-query`, `.\deploy.ps1 sundial-sf-query`.
 - [x] One cross-object search endpoint (`GET /sf/search?q=`) in `sundial-sf-query` + `GlobalSearch.tsx` on it — one request per keystroke instead of five (the 16:03 UTC burst was 40 cold starts at once) — 2026-11-09 (PROGRESS). **Tim:** `.\deploy.ps1 sundial-sf-query`, `.\scripts\wire-global-search-route.ps1`, push harmon-crm.
 - [x] After the next alarm (fired 2026-11-25, PROGRESS): a shared upstream stalled ~3.5 min (sf-query + both cache-sync runs recovered at the same instant); the Supabase calls and the describe had no budget, so nothing said which. Now every Supabase call and describe has a budget, sf-query has a 26 s deadline answering `503 UPSTREAM_TIMEOUT` with one `"req":"deadline"` line naming the phase and the calls in flight, and the 400s were the single filter quoting a boolean (`Is_Template__c = 'true'`) — typed now, and an empty templates list no longer reaches Salesforce. Deployed 2026-11-25.
-- [ ] **Tim:** on `sundial-sf-query` set `SF_FETCH_TIMEOUT_MS=15000` and `SUPABASE_FETCH_TIMEOUT_MS=10000` (PROGRESS 2026-11-25).
-- [ ] **Tim:** the metric filter `{ $.req = "deadline" }` → `Sundial/SfQueryUpstreamTimeouts` and the alarm `sundial-sf-query-upstream-timeouts` (Sum ≥ 5 in 5 min, same SNS topic) — exact settings in PROGRESS 2026-11-25. Until then a Supabase / Salesforce stall is a handled 503 the `Errors` alarm cannot see.
+- [x] **Tim:** on `sundial-sf-query` set `SF_FETCH_TIMEOUT_MS=15000` and `SUPABASE_FETCH_TIMEOUT_MS=10000` (PROGRESS 2026-11-25).
+- [x] **Tim:** the metric filter `{ $.req = "deadline" }` → `Sundial/SfQueryUpstreamTimeouts` and the alarm `sundial-sf-query-upstream-timeouts` (Sum ≥ 5 in 5 min, same SNS topic) — exact settings in PROGRESS 2026-11-25. Until then a Supabase / Salesforce stall is a handled 503 the `Errors` alarm cannot see.
 
 ## 2026-11-05 — The photo report (D-072 amendment 17, `feature/photo-report`)
 

@@ -1,5 +1,9 @@
 # Sundial — Progress Log
 
+## 2026-12-02 — Tech app photos upload in the background (harmon-crm; docs here)
+
+Portal-only change (harmon-crm PROGRESS 2026-12-02): the tech app's photos have their own upload lane — the camera tap returns at once, the upload runs on any screen with progress, a stall watchdog and a backoff retry, and a waiting photo never holds a clock tap back (Harmon: techs in spotty coverage were stuck on the photo screen and could not clock out). No Lambda or route changed. `docs/pwa-architecture.md` (the two lanes) and inventory row T4 updated here.
+
 ## 2026-11-30 — sf-query alarm #3: cold containers read a small SQL function instead of PostgREST's OpenAPI document; a list timeout is a 503, never an empty list
 
 **What happened.** `sundial-sf-query-upstream-timeouts` fired, 16:53:40 → 16:54:07 UTC. One user's search sent five per-object `?q=` list searches about once a second while another loaded the Sales page: 48 requests in 10 s, 25 of them cold starts. Every cold container GETs PostgREST's whole OpenAPI document (`getCacheColumns`) before its list query, and for about 20 s every Supabase call took 10 to 17 s. 7 requests logged `req:"deadline"` cause `call` (5 on `Supabase GET (schema)`, 2 on `Supabase GET sundial_customer_cache`). **2 more answered 200 with ZERO rows**: a failed list read looked like an ordinary empty filtered page, so the user saw an empty list and the alarm saw nothing. That the OpenAPI reads caused the stall fits the logs; it was not load-tested.

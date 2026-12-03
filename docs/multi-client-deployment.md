@@ -293,6 +293,16 @@ every tenant. Know the consequences:
   `lock_timeout = 30s`. Without it the role inherits `authenticator`'s 8-second defaults and
   a wide cache page upsert fails mid-resync (`cache_upsert_failed`, 2026-11-02). **A fresh
   Supabase project must run it** before its first full resync.
+- **`sql/2026-12-03_search_speed.sql`** (shared project: to be pasted 2026-12-03 after hours — TASKS)
+  installs `pg_trgm` and one trigram index per search column of the five global-search
+  cache tables (customer, solar, roofing, job, estimate — the list is `SEARCH_FIELDS`).
+  Without it every search reads the whole tenant (3.3 s for 40 k customers on 2026-12-03)
+  and a few people typing at once time out everybody's reads. **A fresh Supabase project
+  runs it after the cache tables exist** (it skips a column a table lacks; re-run it once
+  they are all there). Paste it outside working hours — each index build briefly blocks
+  cache writes. Ends with a check: one row per table, `ok` true. **A column added to
+  `SEARCH_FIELDS` for these tables = a line in the file + a re-run**
+  (`sql/2026-12-03_search_speed.test.js` fails until the file matches).
 
 ### 7. The portal fork (half a day to two days)
 

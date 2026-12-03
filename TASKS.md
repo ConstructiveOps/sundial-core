@@ -103,6 +103,17 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] All three run by Tim 2026-11-09, checks passed. **Verified live:** `node scripts/verify-report-run.mjs` — 132 checks, all passed (extended with section I: page map, records vs rows, catalog flags, values vs a grouped count, q, refusals, 403s; the CSV header now expects the link column and the first row's customer link is checked).
 - [ ] harmon-crm: link cells from `records` + `/reports/types` `recordPath` / `linkVia`; a value picker on `valuesLookup` fields (`GET /reports/values`); then a feature-inventory row for each
 
+## 2026-12-03 — sf-query alarm #4: search speed (`feature/search-trigram-indexes`)
+
+- [x] `sql/2026-12-03_search_speed.sql`: pg_trgm + one trigram index per search column of the five global-search caches, analyze, pg_stat_statements reset, check query; PGlite test with a drift guard against `SEARCH_FIELDS` — PROGRESS 2026-12-03. No Lambda code changed, nothing deployed
+- [ ] **Tim:** paste `sql/2026-12-03_search_speed.sql` into the Supabase SQL Editor after Harmon's working hours (check: five rows, `ok` true)
+- [ ] After the paste: EXPLAIN ANALYZE "smith main" and a single two-letter search; compare `sundial_cache_sync_runs` durations for the five tables before / after (read-only)
+- [ ] **harmon-crm prompt (next):** debounce the search boxes and cancel stale requests. Note for it: a single two-letter word ("jo") cannot use a trigram index and still reads the whole table (about 3 s on 12-03), and with `SEARCH_MIN_CHARS = 2` it is the FIRST request of every typing burst — weigh a 3-character minimum, or at least a debounce long enough that "jo" is rarely sent
+- [ ] Deferred: a statement-timeout cap for abandoned searches (a PostgREST pre-request hook keyed on a header). Come back with the "does an abandoned search keep running?" test only if search deadline lines continue after the indexes AND the portal debounce
+- [ ] Follow-up: **the Customers list loads every customer** — two pages of 5,000 rows, 4.6 s and 5.9 s on 12-03 14:29 UTC. The next-largest load on a CPU-starved database
+- [ ] Follow-up: **the cache sync rewrites rows ~800 times each** — `sundial_customer_cache` has 31.8 M updates (29.6 M HOT) for 39.7 k rows since 2026-06-17. Find whether the 5-minute sync (parent-modstamp OR) upserts unchanged rows
+- [ ] Follow-up: **compute size** — `max_connections` 60 / `shared_buffers` 224 MB read as Supabase Micro; a plain index pass over 39.7 k rows took 749 ms on 12-03. Check Settings → Compute; Small is the next lever if load grows
+
 ## 2026-11-30 — sf-query alarm #3 (`sundial-sf-query-upstream-timeouts`)
 
 - [x] Cold-start schema read → `public.sundial_cache_columns()` (OpenAPI only while the function is missing); a list / search timeout is the 503 with the deadline line, never 200 with no rows; later-chunk error → 500; offset past the end → empty page with the real total; global search logs its timed-out legs — PROGRESS 2026-11-30

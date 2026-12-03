@@ -1,5 +1,20 @@
 # Sundial — Progress Log
 
+## 2026-12-03 — sf-query alarm #4: cache search on trigram indexes (SQL, tests, docs — no Lambda change)
+
+**What happened.** `sundial-sf-query-upstream-timeouts` fired 4 times (UTC 12-02 17:11, 12-03 14:30, 15:45, 18:15). Monday's fix (356b05c) held, with no OpenAPI fallbacks; the new cause is search speed. The Customers search sends a request about every 0.5 s while someone types and nothing cancels the stale ones, and each customer search took 1.5 s or more, so 6 to 8 overlapped and hit the 10 s `SUPABASE_FETCH_TIMEOUT_MS`. At 12-03 15:43 about 10 global searches in 10 s (1.5 to 8 s each) and another user's list reads (solar, roofing, job, membership, the pipeline RPC) timed out together.
+
+**Why (measured on the live project, read-only).** `ILIKE '%word%'` over 11 customer columns cannot use any index: "smith main" rejected 39,586 rows in 3,305 ms, all from memory. `count: "exact"` makes PostgREST filter twice. pg_stat_statements: the customer search statements averaged 3,457 / 2,761 / 1,228 ms (max 71 s since the June reset). Not bloat (2,175 dead of 39,735; 93% HOT updates) and not missing tenant / date indexes (2 tenants; Harmon is nearly every row). The instance reads as Micro (`max_connections` 60, `shared_buffers` 224 MB): a plain index pass over the table took 749 ms.
+
+**Changed.**
+- **`sql/2026-12-03_search_speed.sql`** — `pg_trgm` (schema `extensions`), then one GIN trigram index per `SEARCH_FIELDS` column of the customer, solar, roofing, job and estimate caches, created only where the column exists as text; `analyze`; `pg_stat_statements_reset()` in its own guarded block; a check query (per table: expected vs present-and-valid). `statement_timeout = 10min` at the top: the postgres role has none of its own, so the server's 2 min would apply to the DO block that builds every index. `lock_timeout = 60s`.
+- The search code is unchanged: Postgres combines the per-column indexes for "every word in some column, or the phone digits", so what a search finds, who may see it, the ordering and the exact `total` all stay as they were. `count: "exact"` kept (the portal shows it: "Showing N of M", "M matches").
+- **Not done (Tim, 2026-12-03):** the statement-timeout cap for abandoned searches. A pre-request hook runs on every Data API request in the project; it waits until we see whether deadline lines continue after the indexes and the portal debounce.
+
+**Tests.** New `sql/2026-12-03_search_speed.test.js` (PGlite + its `pg_trgm` contrib, in `npm test`): the file runs twice cleanly; a missing column and a non-text column are skipped and reported; a two-word search with the phone alternative plans as Bitmap Index Scans on the trigram indexes (with `enable_seqscan = off`); drift guards: both column lists in the file equal `SEARCH_FIELDS`, and the five tables are `GLOBAL_SEARCH_OBJECTS`. **Full suite: 2,255 tests, 2,253 pass, 2 known `scripts/demo-seed/growth.test.js` failures** (they compare against the local, git-ignored `migration/demo/plan.json`).
+
+**Docs.** `docs/multi-client-deployment.md` (new-client checklist), `docs/api-endpoints.md` (`GET /sf/search` speed note), CLAUDE.md (caching section), TASKS (the paste, the after-check, the follow-ups).
+
 ## 2026-12-02 — Tech app photos upload in the background (harmon-crm; docs here)
 
 Portal-only change (harmon-crm PROGRESS 2026-12-02): the tech app's photos have their own upload lane — the camera tap returns at once, the upload runs on any screen with progress, a stall watchdog and a backoff retry, and a waiting photo never holds a clock tap back (Harmon: techs in spotty coverage were stuck on the photo screen and could not clock out). No Lambda or route changed. `docs/pwa-architecture.md` (the two lanes) and inventory row T4 updated here.

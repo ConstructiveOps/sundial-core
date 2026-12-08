@@ -10,8 +10,8 @@
 //     Lambda checks the line count and calls `inPlaceEditable`.
 //   - TAX CATEGORY (D-083): an item may carry a default Tax_Category__c (SOLAR on solar
 //     parts, …); a line snapshots it like the price. A line's Tax_Category__c is an EXPLICIT
-//     choice — blank means "the default for its kind" (Material / Equipment → RETAIL, Labor /
-//     Fee → LABSERV; lib/service-kinds.js). Taxable__c is READ-ONLY and derived on every write
+//     choice — blank means "the default for its kind" (Material / Equipment → RETAIL, Equipment
+//     Rental → NONTAXABLE, Labor / Fee → LABSERV; lib/service-kinds.js). Taxable__c is READ-ONLY and derived on every write
 //     (RETAIL = ticked), on lines and items alike; a `taxable` key in a body is rejected.
 //     Exempting a material means choosing SOLAR / WARRANTY / RESALE, never unticking a box.
 

@@ -83,6 +83,11 @@
                     <label>Equipment</label>
                 </value>
                 <value>
+                    <fullName>Equipment Rental</fullName>
+                    <default>false</default>
+                    <label>Equipment Rental</label>
+                </value>
+                <value>
                     <fullName>Fee</fullName>
                     <default>false</default>
                     <label>Fee</label>

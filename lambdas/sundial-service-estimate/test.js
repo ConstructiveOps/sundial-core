@@ -537,6 +537,7 @@ export const TEST_TAX_ROWS = {
     { tax_id: "LABSERVE", schedule: [{ start: "2021-01-01", rate: 0 }] },
     { tax_id: "SOLAR", schedule: [{ start: "2021-01-01", rate: 0 }] },
     { tax_id: "WARRANTY", schedule: [{ start: "2021-01-01", rate: 0 }] },
+    { tax_id: "OTHER NT", schedule: [{ start: "2021-01-01", rate: 0 }] },
   ],
   categories: [
     { category_id: "RETAIL", tax_ids: ["08MESRT", "08PHXRT", "08PEORT", "08TEMRT", "08MCORT"] },
@@ -545,6 +546,7 @@ export const TEST_TAX_ROWS = {
     { category_id: "WARRANTY", tax_ids: ["WARRANTY"] },
     { category_id: "RESALE", tax_ids: [] },
     { category_id: "CONTRACTING", tax_ids: ["08PHXCO"] },
+    { category_id: "NONTAXABLE", tax_ids: ["OTHER NT"], exclude_listed: false }, // Harmon's, as copied 2026-12-08
   ],
   aliases: [{ alias_key: "SUN CITY", zone_code: "08MARICOPR", note: "from CFO 2026-10-06" }, { alias_key: "LAVEEN", zone_code: "08PHOENIXR", note: "from CFO 2026-10-06" }],
 };
@@ -1523,9 +1525,9 @@ test("invoice lifecycle: issue freezes the estimate, deposits back-fill, payment
   // For the GL (2026-10-30): the job's tax zone and the subtotal split by the lines' tax categories.
   assert.equal(rep.body.invoices[0].taxZoneCode, job.Tax_Zone_Code__c);
   assert.equal(rep.body.invoices[0].taxZoneLabel, job.Tax_Zone_Label__c ?? null);
-  assert.deepEqual(rep.body.taxCategories, ["LABSERV", "RETAIL", "SOLAR", "WARRANTY", "RESALE"]);
-  assert.deepEqual(rep.body.invoices[0].taxCategories, { LABSERV: 275, RETAIL: 100, SOLAR: 0, WARRANTY: 0, RESALE: 0 }, "labor under LABSERV, the taxable material under RETAIL; the five add up to the subtotal");
-  assert.deepEqual(rep.body.totals.taxCategories, { LABSERV: 275, RETAIL: 100, SOLAR: 0, WARRANTY: 0, RESALE: 0 });
+  assert.deepEqual(rep.body.taxCategories, ["LABSERV", "RETAIL", "SOLAR", "WARRANTY", "RESALE", "NONTAXABLE"]);
+  assert.deepEqual(rep.body.invoices[0].taxCategories, { LABSERV: 275, RETAIL: 100, SOLAR: 0, WARRANTY: 0, RESALE: 0, NONTAXABLE: 0 }, "labor under LABSERV, the taxable material under RETAIL; the six add up to the subtotal");
+  assert.deepEqual(rep.body.totals.taxCategories, { LABSERV: 275, RETAIL: 100, SOLAR: 0, WARRANTY: 0, RESALE: 0, NONTAXABLE: 0 });
   // any span of dates up to 92 days — a calendar month, a quarter
   const month = await call(h, "GET", "/service/invoices/report", null, { from: "2026-10-01", to: "2026-10-31" });
   assert.equal(month.body.count, 1);
@@ -4681,4 +4683,52 @@ test("2026-12-08: an ad-hoc line or a line edit that still says Product is writt
   const item = await call(h, "POST", "/service/price-book-items", { name: "Gateway", itemCode: "GW-1", kind: "Product", materialPrice: 400 });
   assert.equal(item.status, 201, JSON.stringify(item.body));
   assert.equal(fake.store.Sundial_Price_Book_Item__c[0].Kind__c, "Equipment");
+});
+
+test("Equipment Rental (2026-12-08): counts with Material, pays $0 tax in a taxable zone, freezes as NONTAXABLE and reports under it", async () => {
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Rhea", Primary_Email__c: "rhea@example.com", Street__c: "9 Elm", City__c: "Mesa", State__c: "AZ", Postal_Code__c: "85201" });
+  const h = makeHandler(fake);
+  const j = await call(h, "POST", "/service/jobs", {
+    customer: { id: fake.store.Sundial_Customer__c[0].Id },
+    lines: [
+      { description: "Lift rental", kind: "Equipment Rental", quantity: 2, unitPrice: 250 },
+      { description: "Breaker", kind: "Material", unitPrice: 100 },
+      { description: "Labor", kind: "Labor", unitPrice: 200 },
+    ],
+  });
+  assert.equal(j.status, 201, JSON.stringify(j.body));
+  const job = fake.store.Sundial_Service_Job__c[0];
+  const est = fake.store.Sundial_Estimate__c[0];
+  assert.equal(job.Tax_Zone_Code__c, "08MESAR", "Mesa is a taxable retail zone (8.6% on RETAIL)");
+  const rental = fake.store.Sundial_Service_Line__c.find((l) => l.Kind__c === "Equipment Rental");
+  assert.ok(rental, "the kind is accepted as written");
+  assert.notEqual(rental.Taxable__c, true, "a rental is never ticked Taxable");
+  assert.equal(est.Material_Subtotal__c, 600, "the rental is in the material subtotal");
+  assert.equal(est.Labor_Subtotal__c, 200);
+  assert.equal(est.Tax_Amount__c, 8.6, "only the $100 Material line is taxed");
+
+  // a Material-scoped discount reaches the rental: $80 off a $600 base; tax on RETAIL's share 100 × 720/800 = 90
+  const disc = await call(h, "PATCH", `/service/estimates/${est.Id}`, { discountScope: "Material", discountType: "Amount", discountValue: 80 });
+  assert.equal(disc.status, 200, JSON.stringify(disc.body));
+  assert.equal(est.Discount_Amount__c, 80);
+  assert.equal(est.Tax_Amount__c, 7.74);
+  const read = await call(h, "GET", `/service/estimates/${est.Id}`);
+  const lt = read.body.totals.lineTotals.find((l) => l.id === rental.Id);
+  assert.equal(lt.taxCategory, "NONTAXABLE");
+  assert.equal(lt.taxRate, 0);
+
+  // issue freezes the effective category on the line; the report lists the rental under NONTAXABLE
+  const iss = await call(h, "POST", `/service/jobs/${job.Id}/invoice`, {});
+  assert.equal(iss.status, 201, JSON.stringify(iss.body));
+  assert.equal(rental.Tax_Category__c, "NONTAXABLE");
+  assert.equal(rental.Taxable__c, false);
+  const inv = fake.store.Sundial_Service_Invoice__c[0];
+  assert.equal(inv.Tax_Amount__c, 7.74);
+  const rep = await call(h, "GET", "/service/invoices/report", null, { from: inv.Invoice_Date__c, to: inv.Invoice_Date__c });
+  assert.equal(rep.status, 200, JSON.stringify(rep.body));
+  assert.ok(rep.body.taxCategories.includes("NONTAXABLE"));
+  assert.deepEqual(rep.body.invoices[0].taxCategories, { LABSERV: 200, RETAIL: 100, SOLAR: 0, WARRANTY: 0, RESALE: 0, NONTAXABLE: 500 });
+  assert.equal(rep.body.totals.taxCategories.NONTAXABLE, 500);
+  assert.equal(rep.body.invoices[0].tax ?? rep.body.invoices[0].taxAmount, 7.74, "the rental adds nothing to the invoice's tax");
 });

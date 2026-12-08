@@ -19,6 +19,12 @@ invoice's issue date, so the two always agree. The rule is Acumatica's, not a sp
 RETAIL: a category that shares no tax with the zone is 0%. A discount or markup is shared
 proportionally before tax, as before (`totals.js`).
 
+**"Exclude Listed Taxes"** (`exclude_listed`, 2026-12-08). An Acumatica category can flip what its
+list means. Off (every Harmon category today), the category's taxes **are** the listed ones. On,
+they are **every tax the zone carries except** the listed ones. Either way the line pays the
+taxes in both the zone and the category. `categoryRate` reads the flag from
+`sundial_tax_categories.exclude_listed`; until 2026-12-08 it was copied but ignored.
+
 ## Where the zone comes from: never a guess
 
 | Record | Zone |
@@ -62,11 +68,14 @@ takes a default (Tim, 2026-10-15):
 |---|---|
 | Labor, Fee | `LABSERV` |
 | Material / Equipment (was Product until 2026-12-08) | `RETAIL`, **always** |
-| Any line on a job billed to **Internal Warranty** or **Manufacturer** | `WARRANTY`, except a Material or Equipment line explicitly set `RETAIL` |
+| Equipment Rental (2026-12-08) | `NONTAXABLE` |
+| Any line on a job billed to **Internal Warranty** or **Manufacturer** | `WARRANTY`, except a Material, Equipment or Equipment Rental line explicitly set `RETAIL` |
 
 - **SOLAR is never a default.** It comes only from a price-book item whose `Tax_Category__c` is SOLAR, or from an explicit choice on the line.
 - **The warranty rule applies when tax is computed**, so changing an unbilled job's Bill To re-taxes it.
 - **`RESALE`** exists so a line can be marked wholesale by hand; no default ever picks it.
+- **`NONTAXABLE`** is Acumatica's "Non-Taxable - Other (Contracting)": one tax, `OTHER NT`, 0% since 2021-01-01. Checked 2026-12-08 against all 143 Harmon zones: 0% in every one. The 63 contracting zones that list `OTHER NT` charge it at 0%; the 78 retail zones (the only ones a service job is matched to) don't carry it, so nothing is shared and the rate is 0%. A tenant without the category (the demo) also computes 0%. It is Equipment Rental's default, so a rental never falls through to LABSERV. On a warranty-billed job a rental follows the one rule (WARRANTY unless explicitly RETAIL). The Invoices report and CSV list it as its own category; it adds nothing to the invoice's tax.
+- **A new kind needs a default.** `DEFAULT_TAX_CATEGORY_BY_KIND` in `lib/service-kinds.js` has one entry per kind, and `lib/service-kinds.test.js` fails if a kind is missing one.
 - **`Taxable__c` is read-only and derived**, on lines and price-book items alike: RETAIL = ticked, judged on the record's own category (explicit, else the kind's default). A `taxable` key in a request is rejected. **There is no "untick to exempt"**: exempting a material means choosing SOLAR, WARRANTY or RESALE on the line.
 - **On screen**, the portal shows the mark from the *effective* category (after the warranty rule), which the estimate read returns per line in `totals.lineTotals[].taxCategory`.
 
@@ -98,7 +107,7 @@ checks the lines before reissuing.
 |---|---|---|
 | `sundial_tax_zones` | zone | code, description, `city_key`, county, `tax_ids`, today's `combined_rate` (display only), components, `is_retail` |
 | `sundial_tax_rates` | tax | the **full** rate schedule `[{ start, rate }]` (ten rates change on 2026-11-01) |
-| `sundial_tax_categories` | category | `tax_ids` |
+| `sundial_tax_categories` | category | `tax_ids`, `exclude_listed` (read by `categoryRate` since 2026-12-08) |
 | `sundial_tax_zone_aliases` | spelling | city spelling → zone code. The refresh adds the map's spellings and never deletes a row here. |
 
 Every table is keyed by tenant slug. Acumatica is a single-credential integration (D-078), so the

@@ -13,7 +13,7 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Deploy `sundial-service-estimate`, `sundial-service-public`, `sundial-sf-query` — 2026-12-08
 - [ ] **Tim:** run `sql/2026-12-08_equipment_kind_cache.sql` in the Supabase SQL editor
 - [ ] harmon-crm: "Customer approvals & declines" in `lib/notify-api.ts`; Estimates list Approval method column + Customer/Partner filter; Kind selects → Equipment; office Mark approved without Online
-- [ ] Redeploy `sundial-reports` so the assistant reads the new glossary lines (approval method, Equipment)
+- [x] Redeploy `sundial-reports` so the assistant reads the new glossary lines (approval method, Equipment, Equipment Rental, NONTAXABLE) — 2026-12-08
 - [x] Phase 2: Equipment Rental kind (default NONTAXABLE), `NONTAXABLE` in `TAX_CATEGORIES`, both Salesforce picklists (Setup first), exclude_listed honoured — 2026-12-08 (D-072 am. 20)
 - [ ] harmon-crm: Equipment Rental in the Kind selects; NONTAXABLE label in `components/service/tax.ts` + `TaxCategory` union + `types.ts`; `tax.ts` default Equipment → RETAIL, Equipment Rental → NONTAXABLE
 

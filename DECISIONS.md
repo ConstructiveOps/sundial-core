@@ -4123,3 +4123,15 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 **Decision.** A new office category `customer_approval` (in `OFFICE_CATEGORIES`, on by default like the others). The public page's accept (`estimate_approved`) and decline (`estimate_declined`) move to it from `money`, so the office can mute them apart from money; deposits, payments, failures and the club stay in `money`. The dedupe keys keep their `money:` prefix so a replay across the deploy never rings twice. The portal labels the switch "Customer approvals & declines" (harmon-crm `lib/notify-api.ts`).
 
 **Consequence.** A missing key is ON, so someone who had muted `money` now hears approvals and declines until they switch the new one off.
+
+## D-072 amendment 20 (2026-12-08): Equipment Rental is a material kind taxed NONTAXABLE; categories honour "Exclude Listed Taxes"
+
+**Context.** Phase 2 of Harmon's three asks: an Equipment Rental line kind that is never taxed. Acumatica already has the exempt category, `NONTAXABLE` ("Non-Taxable - Other (Contracting)"), one tax `OTHER NT` at 0% since 2021-01-01, copied daily into `sundial_tax_categories`. Checked read-only against the live tables: 0% in all 143 Harmon zones (the 63 contracting zones list `OTHER NT` at 0%; the 78 retail zones, the only ones a service job matches, do not carry it). Salesforce Setup (Tim, before the deploy): `Equipment Rental` on both Kind picklists between Equipment and Fee, `NONTAXABLE` on both Tax Category picklists; confirmed by describe.
+
+**Decision.**
+1. **Kind `Equipment Rental`** in `lib/service-kinds.js`: in `KINDS` (Labor, Material, Equipment, Equipment Rental, Fee) and `MATERIAL_KINDS`, so it counts in the material subtotal and under a Material-scoped discount. Its default category is **`NONTAXABLE`**, never LABSERV; every kind now has an explicit default and a test fails if one is missing.
+2. **`NONTAXABLE` joins `TAX_CATEGORIES`.** The line / item validation, the Invoices report (`taxCategories`, each invoice's split, the period totals) and the CSV built from it pick it up from that list; the rental's value is its own category and adds $0 to the invoice's tax.
+3. **Warranty-billed jobs keep the one rule** (Tim, 2026-12-08): a rental is WARRANTY unless explicitly RETAIL, like Material and Equipment.
+4. **"Exclude Listed Taxes" is implemented** (Tim, 2026-12-08). `categoryRate` ignored `exclude_listed`; now a category with it on means every tax the zone carries except the listed ones. No Harmon category uses it today, so no rate changes.
+
+**Consequences.** No cache SQL (new values, text columns). harmon-crm needs Equipment Rental in the Kind selects and a `NONTAXABLE` label in `components/service/tax.ts` (else the CSV row reads "Default"), plus its Phase 1 Equipment default fix in the same file.

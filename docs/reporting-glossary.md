@@ -118,8 +118,12 @@
   `estimate.approval_method` `eq` Online — they accepted on the estimate page; customers and
   partners are one group. **Approved by the office** = `in` [Verbal, Signed, Deposit Paid].
   Online Booking is a Service Club booking, never a customer approval.
-- **Line kind** (`line.kind`): Labor, Material, Equipment, Fee. Material and Equipment are both
-  material (the material subtotal). "Product" is the old name for Equipment.
+- **Line kind** (`line.kind`): Labor, Material, Equipment, Equipment Rental, Fee. Material,
+  Equipment and Equipment Rental are all material (the material subtotal). "Product" is the old
+  name for Equipment. **Rentals** = `line.kind` `eq` Equipment Rental.
+- **Line tax category** (`line.tax_category`): LABSERV, RETAIL, SOLAR, WARRANTY, RESALE,
+  NONTAXABLE. NONTAXABLE is Acumatica's 0% "Non-Taxable - Other" — an Equipment Rental line's
+  default. Blank means the kind's default (Material / Equipment → RETAIL, Labor / Fee → LABSERV).
 
 ## Service calls (report type `service_calls`)
 

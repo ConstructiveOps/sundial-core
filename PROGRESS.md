@@ -1,5 +1,21 @@
 # Sundial — Progress Log
 
+## 2026-12-08 — Equipment Rental kind, NONTAXABLE tax category, "Exclude Listed Taxes" (D-072 am. 20)
+
+**Asked (Harmon, Phase 2 of 3).** A line kind for equipment rentals that is counted with Material and never taxed, using Acumatica's exempt category NONTAXABLE.
+
+**Checked first (read-only).** NONTAXABLE = one tax, `OTHER NT`, 0% since 2021-01-01, `exclude_listed` off. 0% in all 143 Harmon zones: the 63 contracting zones list OTHER NT at 0%, the 78 retail zones don't carry it. Salesforce describe after Tim's Setup: both Kind picklists `Labor | Material | Equipment | Equipment Rental | Fee`, both Tax Category picklists `… RESALE | NONTAXABLE`, all restricted.
+
+**Changed.**
+- `lib/service-kinds.js`: `Equipment Rental` in `KINDS` + `MATERIAL_KINDS`, default `NONTAXABLE`; a test makes every kind carry a real default.
+- `lib/tax-zones.js`: `NONTAXABLE` in `TAX_CATEGORIES`. `categoryRate` honours `exclude_listed` (on = the zone's taxes minus the listed ones); `tablesFromRows` carries it. No Harmon category uses it, so no rate moves.
+- No code change needed in `totals.js`, `pricebook.js`, `invoice.js`, `line-tax-backfill.js` or `hcp-import.js`: they read the shared lists.
+- Report catalog JSON (kind + tax_category picklists), glossary (+ regenerated `lib/report-glossary.js`), `gen-service-objects.py` and its committed XML (Kind only; Tax_Category__c was made in Setup), docs.
+
+**Tests.** New: both exclude_listed modes + the builder carrying the flag; NONTAXABLE at 0% in retail and contracting zones (live-shaped rows) and with no category; an estimate in Mesa with a $500 rental + $100 Material (tax only on the $100, Material discount reaches the rental, issue freezes NONTAXABLE, the Invoices report lists `NONTAXABLE: 500`). Kinds test covers the warranty rule for rentals.
+
+**Still to do (harmon-crm).** Equipment Rental in the Kind selects; `NONTAXABLE` with a label in `components/service/tax.ts` (+ the `TaxCategory` union and `types.ts` list); `tax.ts`'s default still says Material/Product → RETAIL (an Equipment line shows LABSERV on screen until fixed).
+
 ## 2026-12-08 — Service estimates: Customer/Partner approvals, "Customer approvals & declines" switch, Product → Equipment (D-072 am. 19, D-074 am. 4)
 
 **Asked (Harmon, Phase 1 of 3).** Tell the customer's / partner's approvals apart from the office's; give them their own notification switch; rename the line kind Product to Equipment, a plain item. Phase 2 (Equipment Rental) is planned for, not built.

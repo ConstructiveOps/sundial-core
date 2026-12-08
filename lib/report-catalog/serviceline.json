@@ -59,6 +59,7 @@
         "Labor",
         "Material",
         "Equipment",
+        "Equipment Rental",
         "Fee"
       ]
     },
@@ -320,7 +321,8 @@
         "RETAIL",
         "SOLAR",
         "WARRANTY",
-        "RESALE"
+        "RESALE",
+        "NONTAXABLE"
       ]
     },
     {

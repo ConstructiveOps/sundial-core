@@ -77,14 +77,14 @@
       "type": "picklist",
       "format": null,
       "pgType": "text",
-      "description": "Product = labor + material on one item (both price splits filled). Drives kind-scoped discounts and taxability.",
+      "description": "Equipment = a plain item counted with Material (subtotal, Material-scoped discounts, RETAIL by default). Drives kind-scoped discounts and the default tax category.",
       "gate": null,
       "reportable": true,
       "longText": false,
       "picklistValues": [
         "Labor",
         "Material",
-        "Product",
+        "Equipment",
         "Fee"
       ]
     },
@@ -219,7 +219,7 @@
       "type": "number",
       "format": null,
       "pgType": "numeric",
-      "description": "Labor/Product items: default appointment duration when the job is scheduled.",
+      "description": "Labor items: default appointment duration when the job is scheduled.",
       "gate": null,
       "reportable": true,
       "longText": false
@@ -258,7 +258,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Sell-side labor portion. Labor items fill only this; Product items fill both.",
+      "description": "Sell-side labor price. Labor and Fee items fill this; Material and Equipment items fill Material Price.",
       "gate": null,
       "reportable": true,
       "longText": false

@@ -193,6 +193,7 @@ import { createReportHandlers } from "./report.js";
 import { createPhotoReportHandlers } from "./photo-report.js";
 import { createClubHandlers } from "./club.js";
 import { createAddressHandlers } from "./address.js";
+import { OFFICE_APPROVAL_METHODS } from "../../lib/approval-methods.js";
 export { ESTIMATE_SF_OBJECT, JOB_SF_OBJECT, ESTIMATE_SELECT };
 
 // The module's product-history tag on the customer (D-072 amendment). "Service" is a
@@ -1767,7 +1768,10 @@ export function createHandler(deps = {}) {
       const est = await loadEstimate(params[0], tenantId);
       if (!est) return notFound(cors);
       if (est.Is_Template__c === true) return bad(cors, "TEMPLATE", "Templates cannot be approved.");
-      const method = ["Online", "Verbal", "Signed", "Deposit Paid"].includes(body?.method) ? body.method : "Verbal";
+      // The office's methods only (2026-12-08). "Online" means the customer / partner accepted
+      // on the public estimate page and "Online Booking" a Service Club booking — neither is
+      // something the office can record, so anything else is logged as Verbal.
+      const method = OFFICE_APPROVAL_METHODS.includes(body?.method) ? body.method : "Verbal";
       const { totals } = await recomputeAndStore(est, tenantId);
       const fields = {
         Status__c: "Approved",

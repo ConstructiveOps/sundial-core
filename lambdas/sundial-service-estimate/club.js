@@ -45,6 +45,7 @@ import { customerDisplayName } from "../../lib/customer-name.js";
 import { candidateSoql, matchCandidates, normalizeNewCustomer, CANDIDATE_SELECT, CUSTOMER_SF_OBJECT } from "./customer.js";
 import { ESTIMATE_SF_OBJECT, JOB_SF_OBJECT } from "./fields.js";
 import { ITEM_SELECT, ITEM_SF_OBJECT } from "./pricebook.js";
+import { CLUB_BOOKING_APPROVAL_METHOD } from "../../lib/approval-methods.js";
 
 
 export const PLAN_SF_OBJECT = "Sundial_Service_Plan__c";
@@ -853,10 +854,12 @@ export function createClubHandlers(d, h) {
       const lines = await h.addLinesToEstimate(est.id, t.tenantId, [lineSpec]);
       if (!lines.createdIds.length) return jsonResponse(500, cors, { error: "server_error", code: "LINE_FAILED", problems: lines.problems });
       // Approved as sold, deposit = the whole price, so the existing deposit checkout + webhook pay it.
+      // "Online Booking", not "Online" (2026-12-08): "Online" is the Customer/Partner group — a
+      // customer answering an estimate the office sent — and a booking is not that.
       const full0 = await h.loadEstimate(est.id, t.tenantId);
       const lineRows = await h.loadLines(est.id, t.tenantId);
       const pre = await h.estimateTotals(full0, lineRows, { tenantId: t.tenantId }); // D-083: the zone's tax, like every other total
-      const approval = { Status__c: "Approved", Approved_At__c: d.now().toISOString(), Approved_Version__c: 0, Approved_Amount__c: pre.total, Approval_Method__c: "Online", Approved_By_Name__c: name, Deposit_Required__c: true, Deposit_Type__c: "Flat", Deposit_Value__c: pre.total };
+      const approval = { Status__c: "Approved", Approved_At__c: d.now().toISOString(), Approved_Version__c: 0, Approved_Amount__c: pre.total, Approval_Method__c: CLUB_BOOKING_APPROVAL_METHOD, Approved_By_Name__c: name, Deposit_Required__c: true, Deposit_Type__c: "Flat", Deposit_Value__c: pre.total };
       await d.sfUpdateRecord(ESTIMATE_SF_OBJECT, est.id, approval);
       const { totals } = await h.recomputeAndStore({ ...full0, ...approval }, t.tenantId, { live: true }); // a create
       await h.markStale(CACHE.job, [job.id], t.tenantId);

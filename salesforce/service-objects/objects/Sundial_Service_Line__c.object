@@ -78,9 +78,9 @@
                     <label>Material</label>
                 </value>
                 <value>
-                    <fullName>Product</fullName>
+                    <fullName>Equipment</fullName>
                     <default>false</default>
-                    <label>Product</label>
+                    <label>Equipment</label>
                 </value>
                 <value>
                     <fullName>Fee</fullName>
@@ -159,7 +159,7 @@
     </fields>
     <fields>
         <fullName>Unit_Labor_Price__c</fullName>
-        <description>Snapshot split - lets a labor-only discount act on Product lines.</description>
+        <description>Snapshot of the item's labor price, for reporting (no longer moves money).</description>
         <externalId>false</externalId>
         <label>Unit Labor Price</label>
         <precision>16</precision>

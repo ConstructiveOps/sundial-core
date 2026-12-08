@@ -38,7 +38,7 @@ mock.module("../lib/salesforce.js", {
     async sfQuery(soql) {
       if (/FROM Sundial_Tenant__c/.test(soql)) return [{ Id: "a0TENANT000001" }];
       if (/FROM Sundial_User__c/.test(soql)) return [{ Id: "a1USER00000001", First_Name__c: "Jake", Last_Name__c: "Dorsey", Email__c: "jake@harmon.test" }, { Id: "a1USER00000002", First_Name__c: "Sam", Last_Name__c: "Lee", Email__c: "sam@harmon.test" }];
-      if (/FROM Sundial_Price_Book_Item__c/.test(soql)) return [{ Id: "a1ITEM00000001", HCP_Id__c: "svc_1", Kind__c: "Product", Is_Active__c: true }];
+      if (/FROM Sundial_Price_Book_Item__c/.test(soql)) return [{ Id: "a1ITEM00000001", HCP_Id__c: "svc_1", Kind__c: "Equipment", Is_Active__c: true }];
       if (/FROM Sundial_Customer__c WHERE Id = '/.test(soql)) {
         const id = soql.match(/Id = '([^']+)'/)[1];
         const all = [...existingCustomers, ...[...(store.get("Sundial_Customer__c") || new Map()).values()]];
@@ -212,7 +212,7 @@ test("hcp-import: dry run writes only reports; --apply lands everything on HCP i
   assert.equal(je1.Status__c, "Invoiced");
   assert.equal(je1.Archived__c, true, "the job's estimate follows the job");
   assert.equal(je1.Subtotal__c, 2340);
-  assert.equal(je1.Material_Subtotal__c, 0, "the price-book item is a Product: subtotal only, like totals.js");
+  assert.equal(je1.Material_Subtotal__c, 2100, "the price-book item is Equipment: material, like totals.js (2026-12-08)");
   assert.equal(je1.Labor_Subtotal__c, 240);
   const e2 = rec("Sundial_Estimate__c", "est_2");
   assert.equal(e2.Status__c, "Sent");
@@ -230,7 +230,7 @@ test("hcp-import: dry run writes only reports; --apply lands everything on HCP i
   assert.equal(rec("Sundial_Service_Invoice__c", "inv_1").Balance__c, undefined);
   assert.equal(l1.Estimate__c, je1.Id);
   assert.equal(l1.Price_Book_Item__c, "a1ITEM00000001");
-  assert.equal(l1.Kind__c, "Product");
+  assert.equal(l1.Kind__c, "Equipment");
   assert.equal(l1.Stage__c, "Completed");
   // jobs
   const j1 = rec("Sundial_Service_Job__c", "job_1");

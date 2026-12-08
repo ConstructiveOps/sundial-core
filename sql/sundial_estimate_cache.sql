@@ -41,14 +41,14 @@ create table if not exists sundial_estimate_cache (
   approved_at                            timestamptz, -- Approved_At__c
   approved_version                       numeric,     -- Approved_Version__c (Which sent version the customer approved.)
   approved_amount                        numeric,     -- Approved_Amount__c (Total of the approved version (frozen - Total__c keeps movin...)
-  approval_method                        text,        -- Approval_Method__c (Online = accept button on the hosted page; Verbal = office l...)
+  approval_method                        text,        -- Approval_Method__c (Online = customer/partner on the hosted page; Online Booking = club; Verbal / Signed / Deposit Paid = office)
   approved_by_name                       text,        -- Approved_By_Name__c (Typed name on the hosted page, or the office user for Verbal...)
   declined_reason                        text,        -- Declined_Reason__c
   valid_until                            date,        -- Valid_Until__c (Send date + tenant validity days (GET FROM HARMON: the numbe...)
   reminder_1_sent_at                     timestamptz, -- Reminder_1_Sent_At__c (+3d reminder (tenant config).)
   reminder_2_sent_at                     timestamptz, -- Reminder_2_Sent_At__c (+5d reminder; after this the estimate hands off to the NSA d...)
-  labor_subtotal                         numeric,     -- Labor_Subtotal__c (Sum of Labor-kind lines + labor portion of Product lines. La...)
-  material_subtotal                      numeric,     -- Material_Subtotal__c (Sum of Material-kind lines + material portion of Product lin...)
+  labor_subtotal                         numeric,     -- Labor_Subtotal__c (Sum of Labor-kind lines. Lambda-computed on every line write.)
+  material_subtotal                      numeric,     -- Material_Subtotal__c (Sum of Material- and Equipment-kind lines.)
   fee_subtotal                           numeric,     -- Fee_Subtotal__c (Sum of Fee-kind lines.)
   subtotal                               numeric,     -- Subtotal__c (Labor + Material + Fee, before discount/markup/tax.)
   discount_scope                         text,        -- Discount_Scope__c (Which subtotal the discount applies to (labor-only / materia...)

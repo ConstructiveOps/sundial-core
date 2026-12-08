@@ -10,12 +10,13 @@
 //     Lambda checks the line count and calls `inPlaceEditable`.
 //   - TAX CATEGORY (D-083): an item may carry a default Tax_Category__c (SOLAR on solar
 //     parts, …); a line snapshots it like the price. A line's Tax_Category__c is an EXPLICIT
-//     choice — blank means "the default for its kind" (Material / Product → RETAIL, Labor /
-//     Fee → LABSERV; lib/tax-zones.js). Taxable__c is READ-ONLY and derived on every write
+//     choice — blank means "the default for its kind" (Material / Equipment → RETAIL, Labor /
+//     Fee → LABSERV; lib/service-kinds.js). Taxable__c is READ-ONLY and derived on every write
 //     (RETAIL = ticked), on lines and items alike; a `taxable` key in a body is rejected.
 //     Exempting a material means choosing SOLAR / WARRANTY / RESALE, never unticking a box.
 
 import { validTaxCategory, lineTaxable, TAX_CATEGORIES } from "../../lib/tax-zones.js";
+import { KINDS as KIND_LIST, isKind, normalizeKind } from "../../lib/service-kinds.js";
 
 export const ITEM_SF_OBJECT = "Sundial_Price_Book_Item__c";
 export const LINE_SF_OBJECT = "Sundial_Service_Line__c";
@@ -60,7 +61,9 @@ export const LINE_SELECT =
   "Price_Overridden__c, Line_Total__c, Taxable__c, Tax_Category__c, Stage__c, Sort_Order__c, Show_Unit_Price__c, Source__c, " +
   "Added_By_Service_Call__c, Client__c";
 
-const KINDS = new Set(["Labor", "Material", "Product", "Fee"]);
+// The kinds live in lib/service-kinds.js; "Product" (the old name for Equipment) is accepted
+// on the way in and written as "Equipment" — Salesforce no longer has the old value.
+const KINDS_TEXT = KIND_LIST.join(", ");
 
 function num(v) {
   if (v === null || v === undefined || v === "") return null;
@@ -71,9 +74,10 @@ function num(v) {
 /**
  * Translate a portal item body into Salesforce fields. Unknown keys are refused
  * (returned in `rejected`) so a client cannot smuggle a field the popup never shows.
- * Kind decides which price halves are meaningful: Labor keeps Labor_Price only,
- * Material keeps Material_Price only, Product needs both, Fee uses Labor_Price as the
- * single price (fees are not labor for discount purposes — Kind__c says Fee).
+ * Kind decides which price half is meaningful: Labor keeps Labor_Price, Material and
+ * Equipment keep Material_Price, Fee uses Labor_Price as the single price (fees are not
+ * labor for discount purposes — Kind__c says Fee). Equipment is a plain item (2026-12-08):
+ * the old Product's labor + material split is gone.
  */
 export function itemFieldsFromBody(body, { requireAll = false } = {}) {
   const src = body && typeof body === "object" ? body : {};
@@ -99,7 +103,8 @@ export function itemFieldsFromBody(body, { requireAll = false } = {}) {
       fields[api] = v == null ? null : String(v).trim();
     }
   }
-  if (fields.Kind__c && !KINDS.has(fields.Kind__c)) problems.push(`kind must be one of ${[...KINDS].join(", ")}`);
+  if (fields.Kind__c) fields.Kind__c = normalizeKind(fields.Kind__c);
+  if (fields.Kind__c && !isKind(fields.Kind__c)) problems.push(`kind must be one of ${KINDS_TEXT}`);
   if (requireAll) {
     if (!fields.Name) problems.push("name is required");
     if (!fields.Item_Code__c) problems.push("itemCode is required");
@@ -164,7 +169,7 @@ export function lineFromItem(item, overrides = {}, { estimateId, tenantId, descr
     Estimate__c: estimateId,
     Price_Book_Item__c: item.Id,
     Client__c: tenantId,
-    Kind__c: item.Kind__c || "Labor",
+    Kind__c: normalizeKind(item.Kind__c) || "Labor",
     // A catalog description (Long Text, 4000) is copied whole; the slice is only the org's own ceiling.
     Description__c: (overrides.description ?? item.Description__c ?? item.Name ?? "").toString().slice(0, descriptionMax),
     Quantity__c: qty,
@@ -192,10 +197,10 @@ export function adHocLine(body, { estimateId, tenantId, descriptionMax = LINE_DE
   const problems = [];
   const description = (body?.description ?? "").toString().trim();
   if (description.length > descriptionMax) problems.push(tooLong(description, descriptionMax));
-  const kind = body?.kind || "Labor";
+  const kind = normalizeKind(body?.kind) || "Labor";
   const unitPrice = num(body?.unitPrice);
   if (!description) problems.push("description is required for an ad-hoc line");
-  if (!KINDS.has(kind)) problems.push(`kind must be one of ${[...KINDS].join(", ")}`);
+  if (!isKind(kind)) problems.push(`kind must be one of ${KINDS_TEXT}`);
   if (unitPrice === null) problems.push("unitPrice is required for an ad-hoc line");
   const cat = validTaxCategory(body?.taxCategory);
   if (body?.taxCategory != null && String(body.taxCategory).trim() !== "" && !cat) problems.push(`taxCategory must be one of ${TAX_CATEGORIES.join(", ")}`);
@@ -233,7 +238,7 @@ export function linePatchFields(body, { descriptionMax = LINE_DESCRIPTION_FALLBA
     showUnitPrice: (v) => ["Show_Unit_Price__c", v === true],
     // `taxable` is not here (D-083): Taxable__c is derived from the category, so the key is rejected.
     taxCategory: (v) => ["Tax_Category__c", v == null || String(v).trim() === "" ? null : validTaxCategory(v) ?? "__INVALID__"],
-    kind: (v) => ["Kind__c", v],
+    kind: (v) => ["Kind__c", normalizeKind(v)],
   };
   const fields = {};
   const rejected = [];
@@ -245,7 +250,7 @@ export function linePatchFields(body, { descriptionMax = LINE_DESCRIPTION_FALLBA
     const [api, val] = map[k](v);
     fields[api] = val;
   }
-  if (fields.Kind__c && !KINDS.has(fields.Kind__c)) return { fields: {}, rejected, problems: ["invalid kind"] };
+  if (fields.Kind__c && !isKind(fields.Kind__c)) return { fields: {}, rejected, problems: ["invalid kind"] };
   if (fields.Tax_Category__c === "__INVALID__") return { fields: {}, rejected, problems: [`taxCategory must be one of ${TAX_CATEGORIES.join(", ")}`] };
   if (fields.Stage__c && !["Proposed", "Approved", "Completed", "Removed"].includes(fields.Stage__c)) {
     return { fields: {}, rejected, problems: ["invalid stage"] };
@@ -270,7 +275,7 @@ export function linkLineToItem(line, item) {
   return {
     Price_Book_Item__c: item.Id,
     Source__c: "Price Book",
-    Kind__c: item.Kind__c || line.Kind__c || "Labor",
+    Kind__c: normalizeKind(item.Kind__c || line.Kind__c) || "Labor",
     Unit_of_Measure__c: item.Unit_of_Measure__c || line.Unit_of_Measure__c || "Each",
     Unit_Labor_Price__c: num(item.Labor_Price__c),
     Unit_Material_Price__c: num(item.Material_Price__c),
@@ -279,7 +284,7 @@ export function linkLineToItem(line, item) {
     ...(validTaxCategory(item.Tax_Category__c) ? { Tax_Category__c: validTaxCategory(item.Tax_Category__c) } : {}),
     Price_Overridden__c: Math.abs(unitPrice - itemPrice) > 0.004,
     // The line keeps its own explicit category unless the item names one; Taxable__c follows.
-    Taxable__c: lineTaxable({ kind: item.Kind__c || line.Kind__c || "Labor", taxCategory: validTaxCategory(item.Tax_Category__c) || line.Tax_Category__c }),
+    Taxable__c: lineTaxable({ kind: normalizeKind(item.Kind__c || line.Kind__c) || "Labor", taxCategory: validTaxCategory(item.Tax_Category__c) || line.Tax_Category__c }),
   };
 }
 
@@ -289,7 +294,7 @@ export function cloneLineFields(line, { estimateId, tenantId, sortOffset = 0 }) 
     Estimate__c: estimateId,
     Client__c: tenantId,
     Price_Book_Item__c: line.Price_Book_Item__c ?? null,
-    Kind__c: line.Kind__c,
+    Kind__c: normalizeKind(line.Kind__c),
     Description__c: line.Description__c,
     Quantity__c: line.Quantity__c,
     Unit_of_Measure__c: line.Unit_of_Measure__c,

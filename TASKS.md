@@ -4,6 +4,18 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-08 — Harmon: Customer/Partner approvals + Product → Equipment (D-072 am. 19, D-074 am. 4)
+
+- [x] Salesforce Setup (Tim): Kind Product → Equipment on Service Line + Price Book Item; `Online Booking` on Approval Method — 2026-12-08
+- [x] Office approve refuses Online / Online Booking; club bookings write `Online Booking`; estimates list projection carries `approval_method` / `approved_at` — 2026-12-08
+- [x] `customer_approval` office category; public accept + decline moved from money — 2026-12-08
+- [x] Equipment = material (`lib/service-kinds.js`), Product split removed, warranty RETAIL exception covers Equipment — 2026-12-08
+- [x] Deploy `sundial-service-estimate`, `sundial-service-public`, `sundial-sf-query` — 2026-12-08
+- [ ] **Tim:** run `sql/2026-12-08_equipment_kind_cache.sql` in the Supabase SQL editor
+- [ ] harmon-crm: "Customer approvals & declines" in `lib/notify-api.ts`; Estimates list Approval method column + Customer/Partner filter; Kind selects → Equipment; office Mark approved without Online
+- [ ] Redeploy `sundial-reports` so the assistant reads the new glossary lines (approval method, Equipment)
+- [ ] Phase 2: Equipment Rental kind — new tax-exempt Acumatica category id (from Harmon), then `lib/service-kinds.js` + `TAX_CATEGORIES` + both Salesforce picklists (Setup first)
+
 ## 2026-11-19 — Harmon: card on any Bill To + job notes on the estimate (D-072 am. 18)
 
 - [x] The card belongs to the payer (`payerCustomerIdOf`): card page / link / charge / customer-page checkout on the payer record; by-name-only payer → `PAYER_RECORD_REQUIRED` — 2026-11-19 (PROGRESS). **Tim:** `.\deploy.ps1 sundial-service-estimate`, `.\deploy.ps1 sundial-service-public`.

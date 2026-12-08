@@ -58,7 +58,7 @@
       "picklistValues": [
         "Labor",
         "Material",
-        "Product",
+        "Equipment",
         "Fee"
       ]
     },
@@ -128,7 +128,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Snapshot split - lets a labor-only discount act on Product lines.",
+      "description": "Snapshot of the item's labor price, for reporting (no longer moves money).",
       "gate": null,
       "reportable": true,
       "longText": false

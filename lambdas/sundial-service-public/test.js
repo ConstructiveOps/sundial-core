@@ -129,7 +129,7 @@ test("accept: needs a name; approves online, promotes Proposed lines, writes the
   assert.equal(f.activity.filter((a) => a.event === "estimate_approved").length, 1);
   // The office's bell (D-074): once, keyed on the approved version.
   assert.equal(f.notes.length, 1);
-  assert.deepEqual([f.notes[0].category, f.notes[0].kind, f.notes[0].tenantId], ["money", "estimate_approved", f.est.Client__c]);
+  assert.deepEqual([f.notes[0].category, f.notes[0].kind, f.notes[0].tenantId], ["customer_approval", "estimate_approved", f.est.Client__c]);
   assert.equal(f.notes[0].title, `Approved online: ${f.est.Name} · ${f.est.Customer_Name_at_Creation__c} — $405.32`);
   assert.equal(f.notes[0].url, `/service/estimates/${f.est.Id}`);
   assert.equal(f.notes[0].dedupeKey, `money:approved:${f.est.Id}:1`);
@@ -147,6 +147,7 @@ test("accept on a declined/unsent estimate is 409; decline works and refuses aft
   assert.equal(g.est.Status__c, "Declined");
   assert.equal(g.est.Declined_Reason__c, "Too expensive");
   assert.equal(g.notes[0].kind, "estimate_declined");
+  assert.equal(g.notes[0].category, "customer_approval", "declines share the approvals switch (2026-12-08)");
   assert.equal(g.notes[0].body, "Reason: Too expensive");
   const k = fake({ status: "Approved" });
   assert.equal((await call(createHandler(k.deps), "POST", `/public/estimates/${TOKEN}/decline`, {})).status, 409);

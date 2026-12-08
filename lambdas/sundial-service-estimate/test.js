@@ -39,7 +39,8 @@ test("computeTotals: kind buckets, labor-only discount, hidden markup, proportio
     { kind: "Labor", quantity: 1.5, unitPrice: 200, taxable: false },        // 300 labor, not taxable
     { kind: "Material", quantity: 2, unitPrice: 49.99, taxable: true },     // 99.98 material, taxable
     { kind: "Fee", quantity: 1, unitPrice: 25, taxable: false },            // 25 fee
-    { kind: "Product", quantity: 1, unitPrice: 1000, unitLaborPrice: 400, unitMaterialPrice: 600, taxable: true }, // split
+    // Equipment counts as material (2026-12-08); a leftover labor/material split moves nothing.
+    { kind: "Equipment", quantity: 1, unitPrice: 1000, unitLaborPrice: 400, unitMaterialPrice: 600, taxable: true },
     { kind: "Labor", quantity: 1, unitPrice: 999, stage: "Removed" },       // ignored
   ];
   const t = computeTotals(lines, {
@@ -48,14 +49,14 @@ test("computeTotals: kind buckets, labor-only discount, hidden markup, proportio
     taxRate: 8.6,
     depositRequired: true, depositType: "Percent", depositValue: 25,
   });
-  assert.equal(t.laborSubtotal, 700);          // 300 + 400
-  assert.equal(t.materialSubtotal, 699.98);    // 99.98 + 600
+  assert.equal(t.laborSubtotal, 300);
+  assert.equal(t.materialSubtotal, 1099.98);   // 99.98 + the whole 1000 Equipment line
   assert.equal(t.feeSubtotal, 25);
   assert.equal(t.subtotal, 1424.98);
-  assert.equal(t.discountAmount, 70);          // 10% of labor 700
+  assert.equal(t.discountAmount, 30);          // 10% of labor 300
   assert.equal(t.markupAmount, 50);
-  // taxable value 1099.98, scaled by net/subtotal = 1404.98/1424.98
-  const net = 1424.98 - 70 + 50;
+  // taxable value 1099.98, scaled by net/subtotal
+  const net = 1424.98 - 30 + 50;
   const expectedTax = cents(((1099.98 * net) / 1424.98) * 0.086);
   assert.equal(t.taxAmount, expectedTax);
   assert.equal(t.total, cents(net + expectedTax));
@@ -63,11 +64,31 @@ test("computeTotals: kind buckets, labor-only discount, hidden markup, proportio
   assert.equal(t.fields.Total__c, t.total);
 });
 
-test("computeTotals: unsplit Product is reachable only by a Both-scoped discount; amount discount caps at base", () => {
-  const lines = [{ kind: "Product", quantity: 1, unitPrice: 500, taxable: false }];
+test("computeTotals: Equipment is material — a Material or Both discount reaches it, a Labor one does not; amount discount caps at base", () => {
+  const lines = [{ kind: "Equipment", quantity: 1, unitPrice: 500, taxable: false }];
+  const t = computeTotals(lines, {});
+  assert.equal(t.materialSubtotal, 500);
+  assert.equal(t.laborSubtotal, 0);
+  assert.equal(t.subtotal, 500);
+  assert.equal(t.fields.Material_Subtotal__c, 500);
   assert.equal(computeTotals(lines, { discountScope: "Labor", discountType: "Percent", discountValue: 50 }).discountAmount, 0);
+  assert.equal(computeTotals(lines, { discountScope: "Material", discountType: "Percent", discountValue: 50 }).discountAmount, 250);
   assert.equal(computeTotals(lines, { discountScope: "Both", discountType: "Percent", discountValue: 50 }).discountAmount, 250);
-  assert.equal(computeTotals(lines, { discountScope: "Both", discountType: "Amount", discountValue: 9999 }).discountAmount, 500);
+  assert.equal(computeTotals(lines, { discountScope: "Material", discountType: "Amount", discountValue: 9999 }).discountAmount, 500);
+  // RETAIL by default under the per-category tax, like Material.
+  const taxed = computeTotals(lines, { categoryRates: { RETAIL: 8, LABSERV: 0 } });
+  assert.equal(taxed.taxAmount, 40);
+  assert.equal(taxed.lineTotals[0].taxCategory, "RETAIL");
+});
+
+test("2026-12-08: the two live Equipment lines — the totals the rename leaves behind", () => {
+  // SL-06615 on EST-03185 (Sent): $1,490, no category, no discount. Before the rename it sat in
+  // the unsplit bucket (Labor 0 / Material 0); now Material carries it — subtotal, tax and total unchanged.
+  const est = computeTotals([{ kind: "Equipment", quantity: 1, unitPrice: 1490, taxCategory: null }], { discountScope: "Both", discountType: "Percent", categoryRates: { RETAIL: 8, LABSERV: 0 } });
+  assert.deepEqual([est.laborSubtotal, est.materialSubtotal, est.subtotal, est.taxAmount, est.total], [0, 1490, 1490, 119.2, 1609.2]);
+  // SL-06569 on EST-03070 (Invoiced): $135 explicit WARRANTY next to $450 labor — still untaxed.
+  const inv = computeTotals([{ kind: "Labor", quantity: 1, unitPrice: 450 }, { kind: "Equipment", quantity: 1, unitPrice: 135, taxCategory: "WARRANTY" }], { categoryRates: { RETAIL: 8, LABSERV: 0, WARRANTY: 0 } });
+  assert.deepEqual([inv.laborSubtotal, inv.materialSubtotal, inv.subtotal, inv.taxAmount, inv.total], [450, 135, 585, 0, 585]);
 });
 
 test("computeTotals: fees are never discounted; flat deposit caps at total; no deposit unless required", () => {
@@ -203,13 +224,17 @@ test("newVersionFields: same code, version+1, active, tenant stamped, edits win"
 });
 
 test("lineFromItem snapshots price/split/cost and flags an override", () => {
-  const item = { Id: "PBI1", Name: "Std", Kind__c: "Product", Description__c: "Desc", Price__c: 1000, Labor_Price__c: 400, Material_Price__c: 600, Labor_Cost__c: 100, Material_Cost__c: 300, Default_Quantity__c: 1.5, Taxable__c: true, Unit_of_Measure__c: "Hour" };
+  const item = { Id: "PBI1", Name: "Std", Kind__c: "Equipment", Description__c: "Desc", Price__c: 1000, Labor_Price__c: 400, Material_Price__c: 600, Labor_Cost__c: 100, Material_Cost__c: 300, Default_Quantity__c: 1.5, Taxable__c: true, Unit_of_Measure__c: "Hour" };
   const f = lineFromItem(item, {}, { estimateId: "EST1", tenantId: TENANT });
   assert.equal(f.Unit_Price__c, 1000);
   assert.equal(f.Quantity__c, 1.5);
   assert.equal(f.Unit_Labor_Price__c, 400);
   assert.equal(f.Unit_Material_Cost__c, 300);
   assert.equal(f.Price_Overridden__c, false);
+  assert.equal(f.Kind__c, "Equipment");
+  assert.equal(f.Taxable__c, true, "Equipment defaults to RETAIL");
+  // An item still carrying the old name is written with the new one (Salesforce refuses "Product").
+  assert.equal(lineFromItem({ ...item, Kind__c: "Product" }, {}, { estimateId: "EST1", tenantId: TENANT }).Kind__c, "Equipment");
   const o = lineFromItem(item, { unitPrice: 1100, quantity: 2 }, { estimateId: "EST1", tenantId: TENANT });
   assert.equal(o.Price_Overridden__c, true);
   assert.equal(o.Quantity__c, 2);
@@ -919,8 +944,9 @@ test("estimate lifecycle: add ad-hoc + catalog lines, patch discount, send versi
   assert.equal(log[1].lines.length, 2);
   assert.equal(est.Status__c, "Sent");
 
-  const a = await call(h, "POST", `/service/estimates/${estId}/approve`, { method: "Online", name: "Cy Customer" });
+  const a = await call(h, "POST", `/service/estimates/${estId}/approve`, { method: "Signed", name: "Cy Customer" });
   assert.equal(a.status, 200);
+  assert.equal(fake.store.Sundial_Estimate__c[0].Approval_Method__c, "Signed");
   assert.equal(a.body.approvedVersion, 2);
   assert.equal(a.body.approvedAmount, 510.68);
   assert.ok(fake.store.Sundial_Service_Line__c.every((l) => l.Stage__c === "Approved"));
@@ -1021,7 +1047,7 @@ test("save an ad-hoc line to the price book: PATCH priceBookItemId links the lin
 test("templates: add-template re-snapshots from the ACTIVE version, keeps quantity", async () => {
   const fake = fakeSalesforce();
   await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "T" });
-  await fake.deps.sfCreateRecord("Sundial_Price_Book_Item__c", { Client__c: TENANT, Name: "Inverter", Item_Code__c: "INV-7", Version__c: 1, Is_Active__c: true, Kind__c: "Product", Labor_Price__c: 500, Material_Price__c: 2000, Taxable__c: true });
+  await fake.deps.sfCreateRecord("Sundial_Price_Book_Item__c", { Client__c: TENANT, Name: "Inverter", Item_Code__c: "INV-7", Version__c: 1, Is_Active__c: true, Kind__c: "Equipment", Labor_Price__c: 500, Material_Price__c: 2000, Taxable__c: true });
   const v1 = fake.store.Sundial_Price_Book_Item__c[0];
   const h = makeHandler(fake);
   const t = await call(h, "POST", "/service/estimates", { isTemplate: true, estimate: { templateName: "Fronius 7.7" }, lines: [{ priceBookItemId: v1.Id, quantity: 1 }, { description: "Permit", kind: "Fee", unitPrice: 150 }] });
@@ -3032,7 +3058,7 @@ test("club: a truck roll bought online is an approved estimate + a job paid as t
   const job = fake.store.Sundial_Service_Job__c[0];
   const line = fake.store.Sundial_Service_Line__c[0];
   assert.equal(est.Status__c, "Approved");
-  assert.equal(est.Approval_Method__c, "Online");
+  assert.equal(est.Approval_Method__c, "Online Booking", "a club booking is not a Customer/Partner approval (2026-12-08)");
   assert.equal(est.Approved_By_Name__c, "Dee Fox");
   assert.equal(est.Deposit_Required__c, true);
   assert.equal(est.Deposit_Amount__c, 275);
@@ -4622,4 +4648,37 @@ test("photo report email: attached at ≤ 20 MB, linked (not attached) above —
     assert.ok(mail.html.includes(">Download the PDF</a>"), "the PDF is linked either way");
     assert.equal(mail.html.includes("A PDF copy is attached."), attached);
   }
+});
+
+test("2026-12-08: the office cannot record Online or Online Booking — only Verbal / Signed / Deposit Paid; anything else is Verbal", async () => {
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Office", Primary_Email__c: "o@example.com", City__c: "Mesa" });
+  const h = makeHandler(fake);
+  await call(h, "POST", "/service/jobs", { customer: { id: fake.store.Sundial_Customer__c[0].Id }, lines: [{ description: "Diagnostic", kind: "Labor", unitPrice: 150 }] });
+  const est = fake.store.Sundial_Estimate__c[0];
+  for (const [sent, stored] of [["Online", "Verbal"], ["Online Booking", "Verbal"], [undefined, "Verbal"], ["bogus", "Verbal"], ["Signed", "Signed"], ["Deposit Paid", "Deposit Paid"], ["Verbal", "Verbal"]]) {
+    est.Status__c = "Sent";
+    const r = await call(h, "POST", `/service/estimates/${est.Id}/approve`, sent === undefined ? {} : { method: sent });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(est.Approval_Method__c, stored, `office method ${sent} → ${stored}`);
+  }
+});
+
+test("2026-12-08: an ad-hoc line or a line edit that still says Product is written as Equipment", async () => {
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Equip", Primary_Email__c: "e@example.com", City__c: "Mesa" });
+  const h = makeHandler(fake);
+  const r = await call(h, "POST", "/service/jobs", { customer: { id: fake.store.Sundial_Customer__c[0].Id }, lines: [{ description: "Battery", kind: "Product", unitPrice: 9000 }, { description: "Labor", kind: "Labor", unitPrice: 100 }] });
+  assert.ok(r.status === 200 || r.status === 201, JSON.stringify(r.body));
+  const [battery, labor] = fake.store.Sundial_Service_Line__c;
+  assert.equal(battery.Kind__c, "Equipment");
+  assert.equal(battery.Taxable__c, true, "RETAIL by default");
+  const est = fake.store.Sundial_Estimate__c[0];
+  assert.equal(est.Material_Subtotal__c, 9000);
+  const p = await call(h, "PATCH", `/service/estimates/${est.Id}/lines/${labor.Id}`, { kind: "Product" });
+  assert.equal(p.status, 200, JSON.stringify(p.body));
+  assert.equal(labor.Kind__c, "Equipment");
+  const item = await call(h, "POST", "/service/price-book-items", { name: "Gateway", itemCode: "GW-1", kind: "Product", materialPrice: 400 });
+  assert.equal(item.status, 201, JSON.stringify(item.body));
+  assert.equal(fake.store.Sundial_Price_Book_Item__c[0].Kind__c, "Equipment");
 });

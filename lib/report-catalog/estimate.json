@@ -314,7 +314,7 @@
       "type": "picklist",
       "format": null,
       "pgType": "text",
-      "description": "Online = accept button on the hosted page; Verbal = office logged it; Deposit Paid = paying the deposit is acceptance.",
+      "description": "Online = the customer or partner accepted on the hosted estimate page (the Customer/Partner group); Online Booking = a Service Club booking; Verbal / Signed / Deposit Paid = the office recorded it.",
       "gate": null,
       "reportable": true,
       "longText": false,
@@ -322,7 +322,8 @@
         "Online",
         "Verbal",
         "Signed",
-        "Deposit Paid"
+        "Deposit Paid",
+        "Online Booking"
       ]
     },
     {
@@ -411,7 +412,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Sum of Labor-kind lines + labor portion of Product lines. Lambda-computed on every line write (D-072.8).",
+      "description": "Sum of Labor-kind lines. Lambda-computed on every line write (D-072.8).",
       "gate": null,
       "reportable": true,
       "longText": false
@@ -424,7 +425,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Sum of Material-kind lines + material portion of Product lines.",
+      "description": "Sum of Material- and Equipment-kind lines.",
       "gate": null,
       "reportable": true,
       "longText": false

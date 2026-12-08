@@ -113,6 +113,13 @@
 - **Approved / won** = `estimate.status` `in` [Approved, Invoiced]. **Approved in <period>** =
   `estimate.approved_at` in that period. **Open estimate** = `in` [Draft, Sent, Viewed].
 - **Estimate value** = `estimate.total`. **Sold by** = `sold_by.name`.
+- **Approval method** (`estimate.approval_method`): Online, Verbal, Signed, Deposit Paid, Online Booking.
+  **Approved by the customer / partner** (also "approved online", "customer approvals") =
+  `estimate.approval_method` `eq` Online — they accepted on the estimate page; customers and
+  partners are one group. **Approved by the office** = `in` [Verbal, Signed, Deposit Paid].
+  Online Booking is a Service Club booking, never a customer approval.
+- **Line kind** (`line.kind`): Labor, Material, Equipment, Fee. Material and Equipment are both
+  material (the material subtotal). "Product" is the old name for Equipment.
 
 ## Service calls (report type `service_calls`)
 

@@ -1,5 +1,24 @@
 # Sundial — Progress Log
 
+## 2026-12-08 — Service estimates: Customer/Partner approvals, "Customer approvals & declines" switch, Product → Equipment (D-072 am. 19, D-074 am. 4)
+
+**Asked (Harmon, Phase 1 of 3).** Tell the customer's / partner's approvals apart from the office's; give them their own notification switch; rename the line kind Product to Equipment, a plain item. Phase 2 (Equipment Rental) is planned for, not built.
+
+**Changed.**
+- **Approvals.** `lib/approval-methods.js` (new): `Online` = the public page only (the Customer/Partner group), office = Verbal / Signed / Deposit Paid, club = `Online Booking`. `approveEstimate` refuses Online / Online Booking (recorded as Verbal); `club.js` truck-roll writes `Online Booking`. Checked first (read-only): all 58 `Online` approvals in the activity log came from the public page, none from a club booking — no backfill.
+- **List API.** `sundial-sf-query` `LIST_PROJECTION.estimate` + `approval_method`, `approved_at` (the cache column already existed; `f[approval_method]=Online` filters). No SQL.
+- **Notifications.** `lib/notify.js` `CATEGORIES.CUSTOMER_APPROVAL` in `OFFICE_CATEGORIES`; the public accept AND decline moved from `money` (dedupe keys unchanged).
+- **Equipment.** `lib/service-kinds.js` (new) is the one home for kinds. `totals.js`: Material + Equipment = material, the Product split and the unsplit bucket removed. `tax-zones.js`: defaults from the map; the warranty RETAIL exception now covers Equipment. `pricebook.js`, `hcp-import.js`, `line-tax-backfill.js` read the shared lists; `Product` is accepted and written as `Equipment`. Report catalog JSON, glossary (+ regenerated `lib/report-glossary.js`), `gen-service-objects.py` and its committed XML (`Equipment`, `Online Booking`, descriptions — hand-synced: openpyxl is not installed here), cache SQL comments, docs.
+- **Salesforce (Tim, Setup, before the deploy):** Kind renamed Product → Equipment on both objects; `Online Booking` added to Approval Method.
+- **Cache:** `sql/2026-12-08_equipment_kind_cache.sql` (two UPDATEs; a picklist rename may not touch modstamps).
+- **Found on the way:** pdf-lib's JPEG reader ignores a Uint8Array's `byteOffset`; a small pooled Node Buffer embeds as garbage ("SOI not found"). The photo-report tests passed only by where the fixture landed in the pool, and moved when unrelated modules loaded. `lib/photo-report-pdf.js` and `lib/job-report-pdf.js` now copy an offset view before embedding.
+
+**Totals of the two lines.** EST-03185 (Sent, $1,490 Equipment, no category): its stored totals are shown until an edit; then Material = $1,490 (was 0 — it sat in the unsplit bucket), subtotal / tax $119.20 / total $1,609.20 unchanged. EST-03070 (Invoiced, $135 explicit WARRANTY): frozen, unchanged.
+
+**Tests.** New `lib/service-kinds.test.js`; new / updated cases in the estimate, public, notify, tax-zones, hcp-import (lib + script), line-tax-backfill, glossary and list-projection tests. **Full suite: 2,262 tests, 2,260 pass, 2 known `scripts/demo-seed/growth.test.js` failures** (fail identically on master: they compare against the local, git-ignored `migration/demo/plan.json`).
+
+**Still to do.** harmon-crm: the "Customer approvals & declines" row in `lib/notify-api.ts`, the Estimates column + Customer/Partner filter, the Kind selects (Equipment), the office approve menu without Online. Redeploy `sundial-reports` for the glossary / catalog text. Run the cache SQL.
+
 ## 2026-12-03 — sf-query alarm #4: cache search on trigram indexes (SQL, tests, docs — no Lambda change)
 
 **What happened.** `sundial-sf-query-upstream-timeouts` fired 4 times (UTC 12-02 17:11, 12-03 14:30, 15:45, 18:15). Monday's fix (356b05c) held, with no OpenAPI fallbacks; the new cause is search speed. The Customers search sends a request about every 0.5 s while someone types and nothing cancels the stale ones, and each customer search took 1.5 s or more, so 6 to 8 overlapped and hit the 10 s `SUPABASE_FETCH_TIMEOUT_MS`. At 12-03 15:43 about 10 global searches in 10 s (1.5 to 8 s each) and another user's list reads (solar, roofing, job, membership, the pipeline RPC) timed out together.

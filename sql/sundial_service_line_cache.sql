@@ -28,7 +28,7 @@ create table if not exists sundial_service_line_cache (
   quantity                      numeric,     -- Quantity__c
   unit_of_measure               text,        -- Unit_of_Measure__c
   unit_price                    numeric,     -- Unit_Price__c (Snapshot of the item Price at add time; editable per line (P...)
-  unit_labor_price              numeric,     -- Unit_Labor_Price__c (Snapshot split - lets a labor-only discount act on Product l...)
+  unit_labor_price              numeric,     -- Unit_Labor_Price__c (Snapshot of the item's labor price, for reporting)
   unit_material_price           numeric,     -- Unit_Material_Price__c (Snapshot split.)
   unit_labor_cost               numeric,     -- Unit_Labor_Cost__c (Snapshot for margin reporting.)
   unit_material_cost            numeric,     -- Unit_Material_Cost__c (Snapshot for margin reporting.)

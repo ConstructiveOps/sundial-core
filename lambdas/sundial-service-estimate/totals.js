@@ -9,10 +9,10 @@
 //   1. Each line total is rounded to cents FIRST (qty x unit price), so the grid, the
 //      PDF, and the totals all agree line by line.
 //   2. Discount applies to the SCOPED base (labor / material / both). Fees are never
-//      discounted. A Product line with a labor/material split contributes each half to
-//      its bucket; a Product line WITHOUT a split sits in an "unsplit" bucket that only
-//      a Both-scoped discount reaches (we refuse to guess which half a labor discount
-//      should bite).
+//      discounted. Material and Equipment lines are the material bucket (lib/service-kinds.js
+//      MATERIAL_KINDS); everything else but Fee is labor. Equipment was "Product" until
+//      2026-12-08 — a labor + material bundle whose price split fed both buckets. That
+//      meaning is gone: a line's Unit_Labor/Material_Price__c snapshot no longer moves money.
 //   3. Markup is a percent of (subtotal - discount) or a flat amount. Hidden from the
 //      customer: it is folded into Total, never printed as a line.
 //   4. Tax (D-083) = Σ over lines of (line total × its category's rate), scaled by
@@ -28,8 +28,9 @@
 // Lines with Stage__c = Removed are ignored everywhere.
 
 import { effectiveTaxCategory } from "../../lib/tax-zones.js";
+import { KINDS, isMaterialKind } from "../../lib/service-kinds.js";
 
-export const KINDS = Object.freeze(["Labor", "Material", "Product", "Fee"]);
+export { KINDS };
 
 /** Round to cents, half away from zero, without float drift on values like 1.005. */
 export function cents(n) {
@@ -54,7 +55,7 @@ function num(v, fallback = 0) {
  *   to write on Sundial_Estimate__c.
  */
 export function computeTotals(lines, est = {}) {
-  const buckets = { labor: 0, material: 0, fee: 0, unsplit: 0 };
+  const buckets = { labor: 0, material: 0, fee: 0 };
   let taxableValue = 0;
   const lineTotals = [];
   const byCategory = est.categoryRates && typeof est.categoryRates === "object" ? est.categoryRates : null;
@@ -74,37 +75,15 @@ export function computeTotals(lines, est = {}) {
       if (raw.taxable === true) taxableValue += lineTotal;
     }
 
-    switch (raw.kind) {
-      case "Material":
-        buckets.material += lineTotal;
-        break;
-      case "Fee":
-        buckets.fee += lineTotal;
-        break;
-      case "Product": {
-        const hasSplit =
-          raw.unitLaborPrice != null || raw.unitMaterialPrice != null;
-        if (hasSplit) {
-          const labor = cents(qty * num(raw.unitLaborPrice));
-          // Material takes the remainder so the two halves always sum to the line.
-          buckets.labor += labor;
-          buckets.material += cents(lineTotal - labor);
-        } else {
-          buckets.unsplit += lineTotal;
-        }
-        break;
-      }
-      case "Labor":
-      default:
-        buckets.labor += lineTotal;
-    }
+    if (isMaterialKind(raw.kind)) buckets.material += lineTotal;
+    else if (raw.kind === "Fee") buckets.fee += lineTotal;
+    else buckets.labor += lineTotal;
   }
 
   const laborSubtotal = cents(buckets.labor);
   const materialSubtotal = cents(buckets.material);
   const feeSubtotal = cents(buckets.fee);
-  const unsplit = cents(buckets.unsplit);
-  const subtotal = cents(laborSubtotal + materialSubtotal + feeSubtotal + unsplit);
+  const subtotal = cents(laborSubtotal + materialSubtotal + feeSubtotal);
 
   // --- discount ---------------------------------------------------------------
   const scope = est.discountScope || "Both";
@@ -113,7 +92,7 @@ export function computeTotals(lines, est = {}) {
       ? laborSubtotal
       : scope === "Material"
         ? materialSubtotal
-        : cents(laborSubtotal + materialSubtotal + unsplit);
+        : cents(laborSubtotal + materialSubtotal);
   let discountAmount = 0;
   const dv = num(est.discountValue);
   if (dv > 0 && discountBase > 0) {
@@ -170,7 +149,6 @@ export function computeTotals(lines, est = {}) {
     laborSubtotal,
     materialSubtotal,
     feeSubtotal,
-    unsplitProductSubtotal: unsplit,
     subtotal,
     discountBase,
     discountAmount,

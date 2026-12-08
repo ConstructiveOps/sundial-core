@@ -61,8 +61,8 @@ takes a default (Tim, 2026-10-15):
 | Line | Category |
 |---|---|
 | Labor, Fee | `LABSERV` |
-| Material / Product | `RETAIL`, **always** |
-| Any line on a job billed to **Internal Warranty** or **Manufacturer** | `WARRANTY`, except a Material line explicitly set `RETAIL` |
+| Material / Equipment (was Product until 2026-12-08) | `RETAIL`, **always** |
+| Any line on a job billed to **Internal Warranty** or **Manufacturer** | `WARRANTY`, except a Material or Equipment line explicitly set `RETAIL` |
 
 - **SOLAR is never a default.** It comes only from a price-book item whose `Tax_Category__c` is SOLAR, or from an explicit choice on the line.
 - **The warranty rule applies when tax is computed**, so changing an unbilled job's Bill To re-taxes it.

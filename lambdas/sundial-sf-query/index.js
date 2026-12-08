@@ -350,6 +350,9 @@ export const LIST_PROJECTION = {
     "name", "status", "archived", "is_template", "template_name", "customer_name_at_creation",
     "version", "total", "service_job_sf_id", "last_sent_at", "valid_until",
     "bill_to_type", "bill_to_customer_sf_id", "bill_to_name", // D-081 amendment 2: who pays the estimate
+    // 2026-12-08: the Customer/Partner approvals column + filter (approval_method = Online;
+    // lib/approval-methods.js), with when it was approved.
+    "approval_method", "approved_at",
   ],
   // ServiceInvoicesPage (row click needs service_job_sf_id; CSV uses its own route).
   serviceinvoice: [

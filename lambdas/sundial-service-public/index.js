@@ -45,7 +45,7 @@ import { computeTotals, lineFromRecord, estimateFromRecord, withStoredTotals, sh
 import { estimateTaxContext, loadTaxTables as realLoadTaxTables } from "../../lib/tax-zones.js";
 import { LINE_SELECT, LINE_SF_OBJECT } from "../sundial-service-estimate/pricebook.js";
 import { ESTIMATE_SELECT, ESTIMATE_SF_OBJECT } from "../sundial-service-estimate/fields.js";
-import { createNotifier } from "../../lib/notify.js";
+import { createNotifier, CATEGORIES } from "../../lib/notify.js";
 import { publicUrlForKey } from "../../lib/file-access.js";
 import { getSecret as realGetSecret } from "../../lib/secrets.js";
 import { createBrandLoader, brandPublicUrl } from "../../lib/brand.js";
@@ -59,6 +59,7 @@ import { listRecordFiles, listKeysUnder, S3_REGION } from "../../lib/file-access
 import { buildPhotoReportModel, emptyPhotoReport, normalizePhotoReport, photoReportChoices, renderPhotoReportDocument, reportImageCachePrefix, withoutMissingPhotos } from "../../lib/photo-report-document.js";
 import { thumbPrefix } from "../../lib/photo-thumbs.js";
 import { PHOTO_REPORT_TABLE } from "../sundial-service-estimate/photo-report.js";
+import { CUSTOMER_APPROVAL_METHOD } from "../../lib/approval-methods.js";
 import { S3Client } from "@aws-sdk/client-s3";
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,128}$/;
@@ -371,7 +372,7 @@ export function createHandler(deps = {}) {
         Approved_At__c: d.now().toISOString(),
         Approved_Version__c: Number(est.Version__c) || 0,
         Approved_Amount__c: totals.total,
-        Approval_Method__c: "Online",
+        Approval_Method__c: CUSTOMER_APPROVAL_METHOD, // the Customer/Partner group (lib/approval-methods.js)
         Approved_By_Name__c: name,
       };
       try {
@@ -384,9 +385,11 @@ export function createHandler(deps = {}) {
         return jsonResponse(502, cors, { error: "salesforce_error", code: "SALESFORCE_ERROR", message: "We couldn't record your approval. Please try again or contact us." });
       }
       Object.assign(est, fields);
-      await act(est, EVENTS.ESTIMATE_APPROVED, { method: "Online", approvedBy: name, version: fields.Approved_Version__c, amount: totals.total }, `Customer: ${name}`);
+      await act(est, EVENTS.ESTIMATE_APPROVED, { method: CUSTOMER_APPROVAL_METHOD, approvedBy: name, version: fields.Approved_Version__c, amount: totals.total }, `Customer: ${name}`);
       await notifier.toOffice({
-        tenantId: est.Client__c, category: "money", kind: "estimate_approved",
+        // Its own switch since 2026-12-08 ("Customer approvals & declines"); the dedupe key keeps
+        // its old money: prefix so a replay across the deploy never rings twice.
+        tenantId: est.Client__c, category: CATEGORIES.CUSTOMER_APPROVAL, kind: "estimate_approved",
         title: `Approved online: ${est.Name ?? "estimate"} · ${est.Customer_Name_at_Creation__c ?? name} — $${Number(totals.total || 0).toFixed(2)}`,
         body: `Signed by ${name} (v${fields.Approved_Version__c})${est.Service_Job__c ? "" : " · no job yet — Create Job to schedule it"}`,
         url: `/service/estimates/${est.Id}`, recordType: "estimate", recordSfId: est.Id, dedupeKey: `money:approved:${est.Id}:${fields.Approved_Version__c}`,
@@ -502,7 +505,7 @@ export function createHandler(deps = {}) {
       est.Status__c = "Declined";
       await act(est, EVENTS.ESTIMATE_DECLINED, { reason, online: true }, "Customer");
       await notifier.toOffice({
-        tenantId: est.Client__c, category: "money", kind: "estimate_declined",
+        tenantId: est.Client__c, category: CATEGORIES.CUSTOMER_APPROVAL, kind: "estimate_declined",
         title: `Declined online: ${est.Name ?? "estimate"} · ${est.Customer_Name_at_Creation__c ?? "customer"}`,
         body: reason ? `Reason: ${reason}` : "No reason given",
         url: `/service/estimates/${est.Id}`, recordType: "estimate", recordSfId: est.Id, dedupeKey: `money:declined:${est.Id}:${est.Version__c ?? ""}`,

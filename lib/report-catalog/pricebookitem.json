@@ -77,7 +77,7 @@
       "type": "picklist",
       "format": null,
       "pgType": "text",
-      "description": "Equipment = a plain item counted with Material (subtotal, Material-scoped discounts, RETAIL by default). Drives kind-scoped discounts and the default tax category.",
+      "description": "Equipment = labor + material on one item (both prices filled; each half in its own subtotal and discount scope; RETAIL by default on the whole line). Equipment Rental = counted with Material, tax default NONTAXABLE. Drives kind-scoped discounts and the default tax category.",
       "gate": null,
       "reportable": true,
       "longText": false,
@@ -259,7 +259,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Sell-side labor price. Labor and Fee items fill this; Material and Equipment items fill Material Price.",
+      "description": "Sell-side labor price. Labor and Fee items fill this; Equipment items fill both this and Material Price; Material and Equipment Rental items fill Material Price only.",
       "gate": null,
       "reportable": true,
       "longText": false

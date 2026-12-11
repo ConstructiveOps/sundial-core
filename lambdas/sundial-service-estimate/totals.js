@@ -9,10 +9,14 @@
 //   1. Each line total is rounded to cents FIRST (qty x unit price), so the grid, the
 //      PDF, and the totals all agree line by line.
 //   2. Discount applies to the SCOPED base (labor / material / both). Fees are never
-//      discounted. Material and Equipment lines are the material bucket (lib/service-kinds.js
-//      MATERIAL_KINDS); everything else but Fee is labor. Equipment was "Product" until
-//      2026-12-08 — a labor + material bundle whose price split fed both buckets. That
-//      meaning is gone: a line's Unit_Labor/Material_Price__c snapshot no longer moves money.
+//      discounted. Material and Equipment Rental lines are the material bucket; Labor and any
+//      other non-Fee kind is labor. EQUIPMENT is a labor + material bundle (D-072 am. 21,
+//      2026-12-11; lib/service-kinds.js bundleParts): qty × Unit_Labor_Price__c is labor,
+//      capped at the line total, and the remainder is material — so a Labor-scoped discount
+//      reaches its labor half and a Material-scoped one its material half. An Equipment line
+//      with no labor price is wholly material (there is no "unsplit" bucket). Every row of
+//      `lineTotals` carries its laborPart / materialPart (both 0 on a Fee) so the portal draws
+//      the halves without repeating this rule.
 //   3. Markup is a percent of (subtotal - discount) or a flat amount. Hidden from the
 //      customer: it is folded into Total, never printed as a line.
 //   4. Tax (D-083) = Σ over lines of (line total × its category's rate), scaled by
@@ -28,7 +32,7 @@
 // Lines with Stage__c = Removed are ignored everywhere.
 
 import { effectiveTaxCategory } from "../../lib/tax-zones.js";
-import { KINDS, isMaterialKind } from "../../lib/service-kinds.js";
+import { KINDS, isMaterialKind, isBundleKind, bundleParts } from "../../lib/service-kinds.js";
 
 export { KINDS };
 
@@ -65,19 +69,26 @@ export function computeTotals(lines, est = {}) {
     if (!raw || raw.stage === "Removed") continue;
     const qty = num(raw.quantity, 1);
     const lineTotal = cents(qty * num(raw.unitPrice));
+
+    // The line's labor / material parts (D-072 am. 21). Fee is neither: it has its own bucket.
+    let laborPart = 0;
+    let materialPart = 0;
+    if (isBundleKind(raw.kind)) ({ labor: laborPart, material: materialPart } = bundleParts({ quantity: qty, unitLaborPrice: raw.unitLaborPrice, lineTotal, cents }));
+    else if (isMaterialKind(raw.kind)) materialPart = lineTotal;
+    else if (raw.kind !== "Fee") laborPart = lineTotal;
+    if (raw.kind === "Fee") buckets.fee += lineTotal;
+    buckets.labor += laborPart;
+    buckets.material += materialPart;
+
     if (byCategory) {
       const category = effectiveTaxCategory(raw, { billToType: est.billToType ?? null });
-      lineTotals.push({ id: raw.id ?? null, lineTotal, taxCategory: category, taxRate: num(byCategory[category]) });
+      lineTotals.push({ id: raw.id ?? null, lineTotal, laborPart, materialPart, taxCategory: category, taxRate: num(byCategory[category]) });
       taxBase[category] = (taxBase[category] || 0) + lineTotal;
       if (num(byCategory[category]) > 0) taxableValue += lineTotal;
     } else {
-      lineTotals.push({ id: raw.id ?? null, lineTotal });
+      lineTotals.push({ id: raw.id ?? null, lineTotal, laborPart, materialPart });
       if (raw.taxable === true) taxableValue += lineTotal;
     }
-
-    if (isMaterialKind(raw.kind)) buckets.material += lineTotal;
-    else if (raw.kind === "Fee") buckets.fee += lineTotal;
-    else buckets.labor += lineTotal;
   }
 
   const laborSubtotal = cents(buckets.labor);

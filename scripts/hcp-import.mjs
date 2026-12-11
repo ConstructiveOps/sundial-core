@@ -140,7 +140,7 @@ if (!tenantId) {
   process.exit(2);
 }
 const users = await sfQuery(`SELECT Id, First_Name__c, Last_Name__c, Email__c FROM ${OBJ.user} WHERE Client__c = '${tenantId}'`);
-const items = await sfQuery(`SELECT Id, ${HCP_ID_FIELD}, Kind__c, Is_Active__c FROM ${OBJ.item} WHERE Client__c = '${tenantId}' AND ${HCP_ID_FIELD} != null`);
+const items = await sfQuery(`SELECT Id, ${HCP_ID_FIELD}, Kind__c, Is_Active__c, Labor_Price__c, Material_Price__c FROM ${OBJ.item} WHERE Client__c = '${tenantId}' AND ${HCP_ID_FIELD} != null`);
 const itemsByHcpId = new Map();
 for (const it of items) if (!itemsByHcpId.has(it[HCP_ID_FIELD]) || it.Is_Active__c) itemsByHcpId.set(it[HCP_ID_FIELD], it);
 const customerDescribe = await describeObject(OBJ.customer);

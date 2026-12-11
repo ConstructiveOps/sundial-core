@@ -212,7 +212,7 @@ test("hcp-import: dry run writes only reports; --apply lands everything on HCP i
   assert.equal(je1.Status__c, "Invoiced");
   assert.equal(je1.Archived__c, true, "the job's estimate follows the job");
   assert.equal(je1.Subtotal__c, 2340);
-  assert.equal(je1.Material_Subtotal__c, 2100, "the price-book item is Equipment: material, like totals.js (2026-12-08)");
+  assert.equal(je1.Material_Subtotal__c, 2100, "the price-book item is Equipment with no labor price: wholly material, like totals.js (D-072 am. 21)");
   assert.equal(je1.Labor_Subtotal__c, 240);
   const e2 = rec("Sundial_Estimate__c", "est_2");
   assert.equal(e2.Status__c, "Sent");

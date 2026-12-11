@@ -437,7 +437,7 @@
     </fields>
     <fields>
         <fullName>Labor_Subtotal__c</fullName>
-        <description>Sum of Labor-kind lines. Lambda-computed on every line write (D-072.8).</description>
+        <description>Sum of Labor-kind lines + the labor half of Equipment lines (qty x unit labor price). Lambda-computed on every line write (D-072.8).</description>
         <externalId>false</externalId>
         <label>Labor Subtotal</label>
         <precision>16</precision>
@@ -448,7 +448,7 @@
     </fields>
     <fields>
         <fullName>Material_Subtotal__c</fullName>
-        <description>Sum of Material- and Equipment-kind lines.</description>
+        <description>Sum of Material- and Equipment Rental-kind lines + the material half of Equipment lines.</description>
         <externalId>false</externalId>
         <label>Material Subtotal</label>
         <precision>16</precision>

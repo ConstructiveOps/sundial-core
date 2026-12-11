@@ -164,7 +164,7 @@
     </fields>
     <fields>
         <fullName>Unit_Labor_Price__c</fullName>
-        <description>Snapshot of the item's labor price, for reporting (no longer moves money).</description>
+        <description>Snapshot of the item's labor price. On an Equipment line, qty x this is the line's labor half (capped at the line total).</description>
         <externalId>false</externalId>
         <label>Unit Labor Price</label>
         <precision>16</precision>

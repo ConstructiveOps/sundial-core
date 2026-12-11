@@ -129,7 +129,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Snapshot of the item's labor price, for reporting (no longer moves money).",
+      "description": "Snapshot of the item's labor price. On an Equipment line, qty x this is the line's labor half (capped at the line total).",
       "gate": null,
       "reportable": true,
       "longText": false

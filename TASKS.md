@@ -4,6 +4,13 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-11 — Equipment is a labor + material bundle again (D-072 am. 21)
+
+- [x] `lib/service-kinds.js` `BUNDLE_KINDS` / `bundleParts` (labor capped at the line total); `totals.js` and `hcp-import.js` `lineTotals` split Equipment; `lineTotals[]` `laborPart` / `materialPart`; HCP `lineFields` snapshots an Equipment item's prices — 2026-12-11
+- [x] Docs, glossary regenerated, catalog / generator / XML / SQL-comment text — 2026-12-11
+- [ ] Deploy `sundial-service-estimate`, `sundial-service-public`, `sundial-reports`
+- [ ] harmon-crm: Equipment shows Labor AND Material price in `PriceBookItemModal` (+ Estimated hours as for Labor); `itemPrefillFromLine` carries both halves for Equipment; the estimate line grid shows `laborPart` / `materialPart` from `totals.lineTotals`; update `PriceBookItemModal.kinds.test.tsx` and `kinds-approvals.test.ts`
+
 ## 2026-12-08 — Harmon: Customer/Partner approvals + Product → Equipment (D-072 am. 19, D-074 am. 4)
 
 - [x] Salesforce Setup (Tim): Kind Product → Equipment on Service Line + Price Book Item; `Online Booking` on Approval Method — 2026-12-08

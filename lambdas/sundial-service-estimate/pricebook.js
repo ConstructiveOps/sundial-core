@@ -74,10 +74,13 @@ function num(v) {
 /**
  * Translate a portal item body into Salesforce fields. Unknown keys are refused
  * (returned in `rejected`) so a client cannot smuggle a field the popup never shows.
- * Kind decides which price half is meaningful: Labor keeps Labor_Price, Material and
- * Equipment keep Material_Price, Fee uses Labor_Price as the single price (fees are not
- * labor for discount purposes — Kind__c says Fee). Equipment is a plain item (2026-12-08):
- * the old Product's labor + material split is gone.
+ * Kind decides which price halves are meaningful: Labor keeps Labor_Price, Material and
+ * Equipment Rental keep Material_Price, EQUIPMENT keeps BOTH — it is a labor + material
+ * bundle (D-072 am. 21, 2026-12-11): Price = Labor + Material, and the line's labor half
+ * counts as labor in the totals (totals.js) — and Fee uses Labor_Price as the single price
+ * (fees are not labor for discount purposes — Kind__c says Fee). Nothing here drops a
+ * price half for any kind; lineFromItem / linkLineToItem / cloneLineFields copy both
+ * prices and both costs.
  */
 export function itemFieldsFromBody(body, { requireAll = false } = {}) {
   const src = body && typeof body === "object" ? body : {};

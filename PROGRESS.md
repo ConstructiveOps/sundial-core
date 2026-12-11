@@ -1,5 +1,24 @@
 # Sundial — Progress Log
 
+## 2026-12-11 — Equipment is a labor + material bundle again (D-072 am. 21)
+
+**Asked (Harmon).** Amendment 19 dropped what Product meant. Equipment must stay a labor + material bundle: one item carries a Labor price and a Material price, the line price is their sum, and each half counts in its own subtotal. Reverse only that; keep the name, Equipment Rental and the approvals work.
+
+**Checked first (read-only).** The cache has 0 Equipment price-book items and 3 Equipment lines, none with a labor or material price. Unsplit Equipment is all material under both rules, so no stored total moves. The server never stripped a price half: only the arithmetic (`totals.js`, `hcp-import.js`) and comments changed in am. 19. **The portal does:** harmon-crm's `PriceBookItemModal` shows one Material price for Equipment, and `itemPrefillFromLine` puts an Equipment price in Material only.
+
+**Changed.**
+- `lib/service-kinds.js`: `BUNDLE_KINDS = ["Equipment"]`, `isBundleKind`, `bundleParts` (labor = qty × unit labor price, capped at the line total, never below 0; material = the rest; mirrored for a credit line). Equipment stays in `MATERIAL_KINDS` (tax, HCP cost).
+- `totals.js`: Equipment splits between the labor and material buckets. Every `lineTotals` row gains `laborPart` / `materialPart`. Discount math is unchanged: a scope reaches its half through the subtotals.
+- `hcp-import.js`: `lineTotals` uses the same rule; `lineFields` snapshots an Equipment item's two prices (`scripts/hcp-import.mjs` now selects them).
+- `pricebook.js`: comments only (both halves were always kept).
+- Docs: DECISIONS am. 21, CLAUDE.md, glossary (+ regenerated `lib/report-glossary.js`), `docs/service-data-model.md`, `docs/api-endpoints.md` (`laborPart` / `materialPart`), report catalog descriptions, the generator + committed XML descriptions and the cache SQL column comments (text only — no Setup, no SQL to run).
+
+**Worked examples.** qty 2 of a $150 labor + $350 material item → line $1,000, labor $300 / material $700. A 10% Labor discount takes $30, Material $70, Both $100. RETAIL 8% → $80 on the whole line. The $500 + $1,000 item priced at $300 → labor $300 / material $0 (capped). Priced at $1,800 → labor $500 / material $1,300.
+
+**Tests.** New: split, unsplit and overridden (down and up) Equipment lines; Labor / Material / Both / Amount discounts on a split line; `laborPart` / `materialPart` on every kind; `bundleParts` edge cases; HCP `lineFields` snapshot + `lineTotals` split and cap. Updated: the mixed-kinds totals test (labor 700 / material 699.98, discount 70). **Full suite: 2,272 tests, 2,270 pass, 2 known `scripts/demo-seed/growth.test.js` failures** (identical on the unchanged code).
+
+**Still to do (harmon-crm).** Equipment items with both Labor and Material price boxes; `itemPrefillFromLine` carrying both; the line grid drawing `laborPart` / `materialPart`; the two tests that assert "Material price only".
+
 ## 2026-12-08 — Equipment Rental kind, NONTAXABLE tax category, "Exclude Listed Taxes" (D-072 am. 20)
 
 **Asked (Harmon, Phase 2 of 3).** A line kind for equipment rentals that is counted with Material and never taxed, using Acumatica's exempt category NONTAXABLE.

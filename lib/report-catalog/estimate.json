@@ -412,7 +412,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Sum of Labor-kind lines. Lambda-computed on every line write (D-072.8).",
+      "description": "Sum of Labor-kind lines + the labor half of Equipment lines (qty x unit labor price). Lambda-computed on every line write (D-072.8).",
       "gate": null,
       "reportable": true,
       "longText": false
@@ -425,7 +425,7 @@
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Sum of Material- and Equipment-kind lines.",
+      "description": "Sum of Material- and Equipment Rental-kind lines + the material half of Equipment lines.",
       "gate": null,
       "reportable": true,
       "longText": false

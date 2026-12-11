@@ -78,7 +78,7 @@
     </fields>
     <fields>
         <fullName>Kind__c</fullName>
-        <description>Equipment = a plain item counted with Material (subtotal, Material-scoped discounts, RETAIL by default). Drives kind-scoped discounts and the default tax category.</description>
+        <description>Equipment = labor + material on one item (both prices filled; each half in its own subtotal and discount scope; RETAIL by default on the whole line). Equipment Rental = counted with Material, tax default NONTAXABLE. Drives kind-scoped discounts and the default tax category.</description>
         <externalId>false</externalId>
         <label>Kind</label>
         <required>false</required>
@@ -364,7 +364,7 @@
     </fields>
     <fields>
         <fullName>Labor_Price__c</fullName>
-        <description>Sell-side labor price. Labor and Fee items fill this; Material and Equipment items fill Material Price.</description>
+        <description>Sell-side labor price. Labor and Fee items fill this; Equipment items fill both this and Material Price; Material and Equipment Rental items fill Material Price only.</description>
         <externalId>false</externalId>
         <label>Labor Price</label>
         <precision>16</precision>

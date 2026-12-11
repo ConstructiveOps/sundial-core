@@ -39,7 +39,7 @@ test("computeTotals: kind buckets, labor-only discount, hidden markup, proportio
     { kind: "Labor", quantity: 1.5, unitPrice: 200, taxable: false },        // 300 labor, not taxable
     { kind: "Material", quantity: 2, unitPrice: 49.99, taxable: true },     // 99.98 material, taxable
     { kind: "Fee", quantity: 1, unitPrice: 25, taxable: false },            // 25 fee
-    // Equipment counts as material (2026-12-08); a leftover labor/material split moves nothing.
+    // Equipment is a labor + material bundle (D-072 am. 21): 400 labor + 600 material.
     { kind: "Equipment", quantity: 1, unitPrice: 1000, unitLaborPrice: 400, unitMaterialPrice: 600, taxable: true },
     { kind: "Labor", quantity: 1, unitPrice: 999, stage: "Removed" },       // ignored
   ];
@@ -49,14 +49,14 @@ test("computeTotals: kind buckets, labor-only discount, hidden markup, proportio
     taxRate: 8.6,
     depositRequired: true, depositType: "Percent", depositValue: 25,
   });
-  assert.equal(t.laborSubtotal, 300);
-  assert.equal(t.materialSubtotal, 1099.98);   // 99.98 + the whole 1000 Equipment line
+  assert.equal(t.laborSubtotal, 700);          // 300 + the Equipment line's 400 labor half
+  assert.equal(t.materialSubtotal, 699.98);    // 99.98 + its 600 material half
   assert.equal(t.feeSubtotal, 25);
   assert.equal(t.subtotal, 1424.98);
-  assert.equal(t.discountAmount, 30);          // 10% of labor 300
+  assert.equal(t.discountAmount, 70);          // 10% of labor 700 — reaches the Equipment labor half
   assert.equal(t.markupAmount, 50);
   // taxable value 1099.98, scaled by net/subtotal
-  const net = 1424.98 - 30 + 50;
+  const net = 1424.98 - 70 + 50;
   const expectedTax = cents(((1099.98 * net) / 1424.98) * 0.086);
   assert.equal(t.taxAmount, expectedTax);
   assert.equal(t.total, cents(net + expectedTax));
@@ -64,7 +64,7 @@ test("computeTotals: kind buckets, labor-only discount, hidden markup, proportio
   assert.equal(t.fields.Total__c, t.total);
 });
 
-test("computeTotals: Equipment is material — a Material or Both discount reaches it, a Labor one does not; amount discount caps at base", () => {
+test("computeTotals: an UNSPLIT Equipment line is wholly material — a Material or Both discount reaches it, a Labor one does not; amount discount caps at base", () => {
   const lines = [{ kind: "Equipment", quantity: 1, unitPrice: 500, taxable: false }];
   const t = computeTotals(lines, {});
   assert.equal(t.materialSubtotal, 500);
@@ -79,11 +79,52 @@ test("computeTotals: Equipment is material — a Material or Both discount reach
   const taxed = computeTotals(lines, { categoryRates: { RETAIL: 8, LABSERV: 0 } });
   assert.equal(taxed.taxAmount, 40);
   assert.equal(taxed.lineTotals[0].taxCategory, "RETAIL");
+  assert.deepEqual([taxed.lineTotals[0].laborPart, taxed.lineTotals[0].materialPart], [0, 500]);
+});
+
+test("computeTotals: a SPLIT Equipment line — qty × labor price is labor, the rest material; each discount scope reaches its half (D-072 am. 21)", () => {
+  // qty 2 of an item priced 150 labor + 350 material = 500 a unit.
+  const lines = [{ id: "EQ", kind: "Equipment", quantity: 2, unitPrice: 500, unitLaborPrice: 150, unitMaterialPrice: 350 }];
+  const t = computeTotals(lines, {});
+  assert.deepEqual([t.laborSubtotal, t.materialSubtotal, t.subtotal], [300, 700, 1000]);
+  assert.deepEqual(t.lineTotals[0], { id: "EQ", lineTotal: 1000, laborPart: 300, materialPart: 700 });
+  assert.deepEqual(t.fields.Labor_Subtotal__c, 300);
+  assert.deepEqual(t.fields.Material_Subtotal__c, 700);
+  // Labor-scoped: only the labor half. Material-scoped: only the material half. Both: the line.
+  assert.equal(computeTotals(lines, { discountScope: "Labor", discountType: "Percent", discountValue: 10 }).discountAmount, 30);
+  assert.equal(computeTotals(lines, { discountScope: "Material", discountType: "Percent", discountValue: 10 }).discountAmount, 70);
+  assert.equal(computeTotals(lines, { discountScope: "Both", discountType: "Percent", discountValue: 10 }).discountAmount, 100);
+  assert.equal(computeTotals(lines, { discountScope: "Labor", discountType: "Amount", discountValue: 9999 }).discountAmount, 300, "an amount caps at the labor half");
+  // Tax is on the WHOLE line, RETAIL by default — the split does not change it.
+  const taxed = computeTotals(lines, { categoryRates: { RETAIL: 8, LABSERV: 0 } });
+  assert.equal(taxed.lineTotals[0].taxCategory, "RETAIL");
+  assert.equal(taxed.taxAmount, 80);
+});
+
+test("computeTotals: an OVERRIDDEN Equipment line caps its labor half at the line total — material never goes negative", () => {
+  // The item is 500 labor + 1,000 material; the office priced the line at 300.
+  const t = computeTotals([{ id: "OV", kind: "Equipment", quantity: 1, unitPrice: 300, unitLaborPrice: 500, unitMaterialPrice: 1000 }], {});
+  assert.deepEqual([t.laborSubtotal, t.materialSubtotal, t.subtotal], [300, 0, 300]);
+  assert.deepEqual(t.lineTotals[0], { id: "OV", lineTotal: 300, laborPart: 300, materialPart: 0 });
+  // Overridden UP: the labor half stays at the item's labor price, material takes the rest.
+  const up = computeTotals([{ kind: "Equipment", quantity: 1, unitPrice: 1800, unitLaborPrice: 500, unitMaterialPrice: 1000 }], {});
+  assert.deepEqual([up.laborSubtotal, up.materialSubtotal], [500, 1300]);
+});
+
+test("computeTotals: every lineTotals row carries laborPart / materialPart (Fee is neither)", () => {
+  const t = computeTotals([
+    { kind: "Labor", quantity: 1, unitPrice: 100 },
+    { kind: "Material", quantity: 1, unitPrice: 40 },
+    { kind: "Equipment Rental", quantity: 1, unitPrice: 225 },
+    { kind: "Fee", quantity: 1, unitPrice: 25 },
+  ], {});
+  assert.deepEqual(t.lineTotals.map((l) => [l.laborPart, l.materialPart]), [[100, 0], [0, 40], [0, 225], [0, 0]]);
 });
 
 test("2026-12-08: the two live Equipment lines — the totals the rename leaves behind", () => {
-  // SL-06615 on EST-03185 (Sent): $1,490, no category, no discount. Before the rename it sat in
-  // the unsplit bucket (Labor 0 / Material 0); now Material carries it — subtotal, tax and total unchanged.
+  // SL-06615 on EST-03185 (Sent): $1,490, no category, no discount, no labor price. Before the rename it
+  // sat in the unsplit bucket (Labor 0 / Material 0); now Material carries it — subtotal, tax and total
+  // unchanged. Still true under D-072 am. 21: an Equipment line with no labor price is wholly material.
   const est = computeTotals([{ kind: "Equipment", quantity: 1, unitPrice: 1490, taxCategory: null }], { discountScope: "Both", discountType: "Percent", categoryRates: { RETAIL: 8, LABSERV: 0 } });
   assert.deepEqual([est.laborSubtotal, est.materialSubtotal, est.subtotal, est.taxAmount, est.total], [0, 1490, 1490, 119.2, 1609.2]);
   // SL-06569 on EST-03070 (Invoiced): $135 explicit WARRANTY next to $450 labor — still untaxed.

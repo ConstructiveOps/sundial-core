@@ -1,5 +1,18 @@
 # Sundial — Progress Log
 
+## 2026-12-14 — Service leads by Lead Source: a blank source reads "Not recorded"
+
+**Asked (Harmon, Ralph Romano).** A monthly view of which marketing channels bring Service leads, for cost per lead and cost per deal, on the existing `Lead_Source__c` — no new fields, no portal change. Two saved reports, owned by Tim, shared with Harmon, scheduled monthly on the 1st at 07:00 Arizona to Ralph and Tim: "Service leads by Lead Source" (`customers`) and "Service jobs by Lead Source" (`service_jobs`). Tim creates them by hand on the Reports page; nothing was written to `sundial_reports`.
+
+**Checked first (read-only).** Both definitions pass `normalizeDefinition` (no gate strips anything). November 2026 on the live cache: 75 new Service customers, 49 with no lead source; 176 jobs ($76,976.78 invoiced, $25,441.42 paid), 106 with no lead source. **120 of the 176 jobs belong to customers created before November**, so a job's lead source is the customer's ORIGINAL one (often a solar dealer) — now in the glossary. `customer.created_date` is `Sunbase_Last_Updated__c` → `Sunbase_Created_Date__c` → `CreatedDate`: HCP-only imports carry Sep 2026 (7,447), HCP customers matched to Sunbase carry Sunbase's dates (1,971, 2023 – Jul 2026); none fall in November or later, so no archived or HCP filter (an HCP delta run stamps `HCP_Id__c` on matched existing customers, which would drop real leads). `Lead_Date__c` is set only by the TCD webhook (5 of 75). Ralph is an active Executive user (his `+dealer` user is a separate Sales Dealer).
+
+**Changed.**
+- `lib/report-groups.js`: `BLANK_GROUP_LABELS` (`customer.lead_source` → "Not recorded") and `blankGroupLabel`; `groupLabel` uses it, so the screen, the CSV subtotal and the email heading say "Not recorded". Every other field keeps "(blank)". Display only.
+- `lib/report-csv.js` `createSummaryCsv`: a blank group's detail rows carry its label in the first cell (was empty).
+- Glossary: the lead source of a job is the customer's original source (`lib/report-glossary.js` regenerated). `docs/reporting-module.md` §6.4 / §6.7.
+
+**Tests.** `lib/report-groups.test.js` (the map, other fields and aliases stay "(blank)", the key untouched), `lib/report-csv.test.js` (a Not recorded group's rows and subtotal; the existing summary test's blank row now carries "(blank)").
+
 ## 2026-12-11 — Equipment is a labor + material bundle again (D-072 am. 21)
 
 **Asked (Harmon).** Amendment 19 dropped what Product meant. Equipment must stay a labor + material bundle: one item carries a Labor price and a Material price, the line price is their sum, and each half counts in its own subtotal. Reverse only that; keep the name, Equipment Rental and the approvals work.

@@ -89,6 +89,12 @@
 - **Oldest first** = sort on `job.created_date` `asc`.
 - A job's invoice in this type is its newest non-void invoice (`invoice.*`); its payments are a
   rollup by job (`payments.amount_paid`, `payments.deposits_paid`, `payments.last_paid_at`).
+- **Lead source of a job** = `customer.lead_source`: the CUSTOMER's original lead source (how the
+  customer first came to Harmon, often a solar dealer), not how this service request came in.
+  Most service jobs are for existing customers (120 of 176 in November 2026), so "service jobs by
+  lead source" is work by the customer's original channel. "New service leads by channel" is the
+  `customers` type: Service customers by `customer.lead_source`, filtered on
+  `customer.created_date`. A blank lead source is grouped as "Not recorded".
 - **Job payment status** (`job.payment_status`): None, Deposit Paid, Partially Paid, Paid, Refunded.
 
 ## Invoices and payments (report types `invoices_payments`, `payments`)

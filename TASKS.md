@@ -4,6 +4,15 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-14 — Service leads by Lead Source (Ralph Romano)
+
+- [x] A blank `customer.lead_source` group reads "Not recorded" (screen, CSV, email); a blank group's CSV detail rows carry its label — 2026-12-14
+- [x] Glossary: a job's lead source is the customer's original one; regenerated — 2026-12-14
+- [x] Deploy `sundial-reports` — 2026-12-14
+- [ ] Tim: create "Service leads by Lead Source" and "Service jobs by Lead Source" on the Reports page, shared, monthly on the 1st 07:00 to Ralph + Tim
+- [ ] Read-only check of both saved reports (definition, sharing, `next_run_at`, recipients)
+- [ ] Later, if Harmon wants it: a lead source per service REQUEST (a new field) — today a job reports its customer's original source
+
 ## 2026-12-11 — Equipment is a labor + material bundle again (D-072 am. 21)
 
 - [x] `lib/service-kinds.js` `BUNDLE_KINDS` / `bundleParts` (labor capped at the line total); `totals.js` and `hcp-import.js` `lineTotals` split Equipment; `lineTotals[]` `laborPart` / `materialPart`; HCP `lineFields` snapshots an Equipment item's prices — 2026-12-11

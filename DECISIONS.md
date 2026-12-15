@@ -4150,3 +4150,74 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 7. **HCP import.** `lineFields` snapshots an Equipment item's Labor / Material price onto the line (the script now selects them); HCP's single cost stays a material cost.
 
 **Consequences.** No cache SQL, no Salesforce Setup (the description text in `gen-service-objects.py` and the committed XML changed in the repo only). Stored totals change only when an estimate with a split Equipment line is next edited; there are none today. Redeploy `sundial-service-estimate`, `sundial-service-public` (bundles `totals.js`) and `sundial-reports` (glossary + catalog text). **harmon-crm** must let an Equipment item carry both prices again — the price-book popup shows one Material price for Equipment, and saving a line to the book puts its price in Material only.
+
+## D-072 amendment 22 (2026-12-15): the card link is texted to whoever pays, from an editable box; a placeholder number is no number
+
+**Context.** Paige King (Harmon, 2026-12-11): text the card-on-file link to the Bill To party, with a dropdown of the numbers on file and a number the office can type. Checked read-only on SVC-02845: Bill To = Other with the payer = the job's own customer record, its only phone `000-000-0000`. The card link was texted to `+10000000000`, and Twilio refused it (21211). `toE164` accepts any ten digits. The real contact was only in the issue notes. Harmon's customer cache has 36 such impossible numbers (29 one digit ten times). The backend already took a typed `to` on the card link, but the card read offered no defaults and no list, a typed number was never checked, and the estimate / invoice / photo-report send boxes would prefill and text the same placeholder.
+
+**Decision.**
+1. **One check, `lib/twilio.js` `isTextablePhone` / `textableE164`:**
+   - The number is 10 digits (or 11 starting with 1).
+   - The area code and the exchange both start 2–9.
+   - It is not one digit ten times.
+
+   It is used wherever Sundial picks or accepts a number to TEXT:
+   - `lib/send-to.js` `sendDefaults` / `resolveRecipients`: the estimate, invoice and photo-report boxes. A placeholder on file is skipped for the next number; a typed one is `400 RECIPIENT_INVALID`.
+   - `lib/sms-send.js`:
+     - `customerPhoneFor`: a placeholder on file is no phone, so `NO_PHONE` and Twilio is never called.
+     - `sendText`: a typed `to` that fails is the new code `RECIPIENT_INVALID`, where it used to be a misleading `NO_PHONE`.
+   - The card link.
+
+   `toE164` itself is unchanged: inbound matching and the tenant's own number rely on it.
+2. **`GET /service/jobs/{id}/card` returns `sendDefaults` and `phoneOptions`.**
+   - `sendDefaults` is the send-to shape. When the payer is someone other than the homeowner, it is the payer's number and email, never the homeowner's (am. 18). When the homeowner pays, it is the homeowner's, then the job's snapshot.
+   - `phoneOptions` (`lib/send-to.js` `phoneOptions`) lists, in this order: the payer's phone ("Bill To: {name}"), the homeowner's primary and secondary, the co-owner's, the alternate contact's, then the job's snapshot. Each is E.164 and textable, and a repeated number is listed once (first label wins).
+   - `customerPhone` stays for older portals, without placeholders.
+3. **`POST …/card-link` takes `toPhone`** (`to` still accepted for SMS).
+   - A typed number wins; an invalid one is `400 RECIPIENT_INVALID`.
+   - With nothing typed, it uses the payer's phone, else (homeowner pays) the snapshot. No textable number is `409 NO_PHONE`, and nothing is sent.
+   - A typed email that is not one is `400 RECIPIENT_INVALID`.
+   - The text still goes through `sendText` from the tenant's own number, on the job's thread, and the activity row records `to`.
+
+**Consequences.**
+- No new route, no SQL, no Setup. The card read selects the customer's phone fields: Secondary, Co-owner name / phone, Alternate contact name / phone.
+- Redeploy every Lambda that bundles `twilio.js`, `send-to.js` or `sms-send.js`.
+- harmon-crm needs the card's Text-link box: a dropdown from `phoneOptions` plus an editable number sent as `toPhone`.
+
+## D-074 amendment 5 (2026-12-15): "New Service intakes" is its own switchable bell; "nobody assigned" becomes switchable; both for an opt-in audience
+
+**Context.**
+- **The ask.** Paige King (2026-12-11) wants a separate bell, with a switch, for new Service intakes. Today's always-on "New Service customer — nobody assigned" rings for everything.
+- **The numbers** (30 days to 2026-12-11, read-only):
+  - 579 bells for 196 customers, to 3 people.
+  - All 91 leasing-partner (APS) bulk work orders rang. They come in through the New Job popup with no intake answers (1 had any, 0 had "Tell us more"), and their stored `Description__c`, when present, is old Acumatica import text.
+  - Of the 131 other customers, 22 had intake answers and 12 had "Tell us more".
+- **Who hears it today.** The audience was Admin / Manager / Executive with Default Department = Service: 3 people. The two busiest Service office users have a blank department and heard nothing.
+
+**Decision.**
+1. **Three bells.**
+   - `service_new_intake`, "New Service intakes": a new category with a switch.
+   - `service_new_customer`, "New Service customers": the old "nobody assigned" / "back in Service" bell, moved off `service_intake`, now with a switch.
+   - `service_intake`: keeps only "Assigned to you", always on, no switch.
+2. **What is an intake (rule A).** A New Customer / New Estimate / New Job popup or Add to Service request that **wrote at least one intake answer** on the customer, new or existing customer. The request's own "Tell us more" counts. Every website call-me and online booking counts too; both move from `customer_message` to `service_new_intake`.
+   - Answers already on the record, a stored description, and customer-page edits (`sundial-sf-update`) never count.
+   - The bell links to what the popup made: the job, the estimate, or (Add to Service) the customer's Service view.
+   - **Cost:** a real phone request with no answers stays silent. That is a training point for Harmon.
+3. **Never two bells for one request.** When the intake bell rings, the same request does not also ring "nobody assigned". An assignee just rung by "Assigned to you" is left out of the intake bell.
+4. **The audience** (`lib/service-intake-alerts.js`, both switchable categories):
+   - Active Admin / Manager / Executive whose Default Department is Service hear them unless they switch them off.
+   - Every other office (tenant-scope) user hears them only after switching them ON.
+   - The actor is left out.
+   - Delivered by `notifier.toAudience` (opt-in recipients read only an explicit `true`). No access is widened: the links open pages these users already open, and techs, dealers and reps are never in it.
+5. **The server tells the portal where the switches start.** `GET /notify/config` returns `defaults: { service_new_intake, service_new_customer }` for the caller (`notifyDefaultsFor`). The portal shows `notify_prefs[key] ?? defaults[key]` and never copies the rule.
+6. **Dedupe keys are kept**, so a replay across the deploy never rings twice:
+   - `service_intake:unassigned:…` and `service_intake:assigned:…`
+   - `request:{jobId}` and `club:booking:{jobId}`
+   - New: `service_new_intake:{customerId}:{jobId|estimateId}`, and for Add to Service `…:customer:{minute}`.
+
+**Consequences.**
+- No SQL (`notify_prefs` is JSON), no route, no Setup.
+- **Departments are not changed to fix the audience.** Default Department = Service also puts a user on the tech rate sheet (`labor.js` `listRates`) and the dispatch board's fallback columns, and sets their landing page. So office users with a blank department (Yvonne B., Ellen L.) and those in other departments (Paige K.) switch the bells on themselves; this is in `docs/integrations/push-notifications.md`.
+- The ~24 office users who heard the website call-me / booking under `customer_message` now hear them only if they are in the default audience or opt in.
+- Redeploy every Lambda that bundles `lib/notify.js` or `lib/service-intake-alerts.js`.
+- harmon-crm needs two Settings switches in `lib/notify-api.ts` that read `defaults` from `/notify/config`.

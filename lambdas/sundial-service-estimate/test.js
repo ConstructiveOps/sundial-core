@@ -552,6 +552,7 @@ function fakeSalesforce() {
     toOffice: async (n) => (notes.push({ to: "office", ...n }), { inserted: 1, skipped: 0, pushed: 0 }),
     toUsers: async (n) => (notes.push({ to: "users", ...n }), { inserted: 1, skipped: 0, pushed: 0 }),
     toProfile: async (n) => (notes.push({ to: "profile", ...n }), { inserted: 1, skipped: 0, pushed: 0 }),
+    toAudience: async (n) => (notes.push({ to: "audience", ...n }), { inserted: 1, skipped: 0, pushed: 0 }),
   };
   return { store, calls, stale, activity, stripeEvents, notes, flags, comments, emails: [], puts: [], fetches, deps: { sfQuery, sfCreateRecord, sfUpdateRecord, sfDeleteRecord, describeObject, getSupabaseClient, notifier } };
 }
@@ -805,26 +806,52 @@ test("POST /service/customers (D-075): a NEW customer is tagged Service and open
   assert.equal(ivy.Service_Club_Interest__c, "Maybe later");
   assert.equal(ivy.Warranty_Notes__c, "Panels: 25 yr SunPower. Inverter: Enphase to 2031.", "free text, no picklist check (D-081)");
   assert.equal(ivy.Service_Stage__c, "New");
-  // alert 1: nobody assigned → the ACTIVE Service managers, minus Paige who did it
+  // D-074 am. 5: intake answers were written → ONE "New Service intake" bell (not also "nobody
+  // assigned") to the intake audience: the ACTIVE Service Admin / Manager / Executive by default
+  // (Sam is Sales, Gone is inactive, Jake is a tech — they hear it only if they opted in), minus Paige who did it.
   assert.equal(fake.notes.length, 1, JSON.stringify(fake.notes));
-  assert.equal(fake.notes[0].category, "service_intake");
-  assert.equal(fake.notes[0].kind, "customer_unassigned");
-  assert.deepEqual(fake.notes[0].userSfIds, [larry.Id], "Larry only: Paige did it, Sam is Sales, Gone is inactive, Jake is a tech");
-  assert.match(fake.notes[0].title, /New Service customer — nobody assigned/);
-  assert.equal(fake.notes[0].url, `/service/customers/${ivy.Id}`, "the Service view (2026-10-07)");
-  // an unknown picklist value is a warning, never a refusal
+  assert.equal(fake.notes[0].to, "audience");
+  assert.equal(fake.notes[0].category, "service_new_intake");
+  assert.equal(fake.notes[0].kind, "intake");
+  assert.deepEqual(fake.notes[0].defaultUserSfIds.sort(), [USER, larry.Id].sort());
+  assert.ok(fake.notes[0].exceptUserSfIds.includes(USER), "Paige did it");
+  assert.match(fake.notes[0].title, /New Service intake: Ivy Intake/);
+  assert.equal(fake.notes[0].url, `/service/customers/${ivy.Id}`, "Add to Service: the customer's Service view");
+  assert.equal(fake.notes[0].dedupeKey.startsWith(`service_new_intake:${ivy.Id}:customer:`), true);
+  // an unknown picklist value is a warning, never a refusal — and an answer NOT written is not an
+  // intake: this customer rings "New Service customer — nobody assigned" (its own switch now)
+  fake.notes.length = 0;
   const warned = await call(h, "POST", "/service/customers", { customer: { new: { firstName: "Wal", lastName: "Warn", phone: "602-555-0198" } }, intake: { inverterManufacturer: "Acme" } });
   assert.equal(warned.status, 201);
   assert.match(warned.body.warnings.join(" "), /"Acme" is not a Inverter_Manufacturer__c value/);
+  assert.equal(fake.notes.length, 1);
+  assert.equal(fake.notes[0].category, "service_new_customer");
+  assert.equal(fake.notes[0].kind, "customer_unassigned");
+  assert.match(fake.notes[0].title, /New Service customer — nobody assigned/);
+  assert.deepEqual(fake.notes[0].defaultUserSfIds.sort(), [USER, larry.Id].sort());
+  assert.ok(fake.notes[0].exceptUserSfIds.includes(USER));
+  assert.match(fake.notes[0].dedupeKey, /^service_intake:unassigned:/, "the old dedupe prefix is kept");
+  // Add to Service with the request's own "Tell us more" (request.description) is an intake too.
+  fake.notes.length = 0;
+  await call(h, "POST", "/service/customers", { customer: { new: { firstName: "Tess", lastName: "Tell", phone: "602-555-0195" } }, request: { description: "Panels squeal at noon" } });
+  assert.deepEqual(fake.notes.map((n) => n.kind), ["intake"]);
   // alert 2: created WITH an assignee → the assignee hears it, the managers do not
   fake.notes.length = 0;
   const assigned = await call(h, "POST", "/service/customers", { customer: { new: { firstName: "Al", lastName: "Assigned", phone: "602-555-0197" } }, request: { assignedTo: jake.Id } });
   assert.equal(assigned.status, 201);
   assert.equal(fake.notes.length, 1);
   assert.equal(fake.notes[0].kind, "customer_assigned");
+  assert.equal(fake.notes[0].category, "service_intake", "assigned-to-you: always on");
   assert.deepEqual(fake.notes[0].userSfIds, [jake.Id]);
   assert.match(fake.notes[0].title, /Al Assigned was assigned to you/);
   assert.match(fake.notes[0].body, /Paige King put you in Assigned To/);
+  // assigned AND intake answers: the assignee's bell, and the intake bell to everyone else (never the assignee twice)
+  fake.notes.length = 0;
+  await call(h, "POST", "/service/customers", { customer: { new: { firstName: "Bo", lastName: "Both", phone: "602-555-0194" } }, request: { assignedTo: larry.Id }, intake: { typeOfService: "Repair" } });
+  assert.deepEqual(fake.notes.map((n) => n.kind), ["customer_assigned", "intake"]);
+  assert.deepEqual(fake.notes[0].userSfIds, [larry.Id]);
+  assert.ok(fake.notes[1].exceptUserSfIds.includes(larry.Id), "Larry was just rung as the assignee");
+  assert.match(fake.notes[1].body, /someone is in Assigned To/);
   // assigning yourself is silent
   fake.notes.length = 0;
   await call(h, "POST", "/service/customers", { customer: { new: { firstName: "Me", lastName: "Mine", phone: "602-555-0196" } }, request: { assignedTo: USER } });
@@ -839,13 +866,27 @@ test("POST /service/customers (D-075): a NEW customer is tagged Service and open
   assert.equal(oa.Archived__c, false);
   assert.equal(oa.Type_of_Service__c, "Inspection");
   assert.equal(oa.Description__c, "Annual check");
-  assert.equal(fake.notes.length, 1);
-  assert.equal(fake.notes[0].kind, "customer_unassigned");
+  assert.equal(fake.notes.length, 1, "one bell: the intake, not also 'back in Service'");
+  assert.equal(fake.notes[0].kind, "intake");
+  assert.equal(fake.notes[0].url, `/service/estimates/${est.body.estimateId ?? est.body.id}`);
+  assert.equal(fake.notes[0].recordType, "estimate");
+  // the same archived customer WITHOUT answers: the un-archive bell, on its own switch
+  oa.Archived__c = true;
+  fake.notes.length = 0;
+  await call(h, "POST", "/service/estimates", { customer: { id: oaId } });
+  assert.deepEqual(fake.notes.map((n) => [n.category, n.kind]), [["service_new_customer", "customer_unassigned"]]);
   assert.match(fake.notes[0].title, /Old Archived is back in Service — nobody assigned/);
   // the same existing, already-Service, not-archived customer again: no alert (nothing is new about them)
   fake.notes.length = 0;
   await call(h, "POST", "/service/jobs", { customer: { id: oaId }, job: {} });
-  assert.equal(fake.notes.length, 0, "an existing Service customer reused: nobody is told");
+  assert.equal(fake.notes.length, 0, "an existing Service customer reused with no intake answers (the APS work orders): nobody is told");
+  // the New Job popup WITH an answer: one intake bell, linked to the job
+  const withIntake = await call(h, "POST", "/service/jobs", { customer: { id: oaId }, job: {}, intake: { description: "Breaker trips" } });
+  assert.equal(withIntake.status, 201);
+  assert.equal(fake.notes.length, 1);
+  assert.equal(fake.notes[0].kind, "intake");
+  assert.equal(fake.notes[0].url, `/service/jobs/${withIntake.body.jobId}`);
+  assert.equal(fake.notes[0].dedupeKey, `service_new_intake:${oaId}:${withIntake.body.jobId}`);
   fake.store.Sundial_User__c.length = 0;
 
   // The org without the package: the customer is created and the reason is said.
@@ -2539,6 +2580,82 @@ test("2026-11-19 (Harmon): job notes typed on the estimate ride onto the job at 
   assert.equal(e3.status, 201);
 });
 
+test("D-072 am. 22 (Paige, 2026-12-11): the card's Text link box — sendDefaults + a labelled dropdown, a typed number wins, a bad one is 400, a placeholder on file is 409 and never texted (SVC-02845)", async () => {
+  const fake = fakeSalesforce();
+  const texts = [];
+  fake.sms = { sendText: async (args) => { texts.push(args); return { ok: true, code: null, error: null, to: args.to, message: { id: "m1" } }; } };
+  // SVC-02845: Bill To = Other, the payer record IS the job's customer, and its phone is a placeholder.
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Dan McKnight", First_Name__c: "Dan", Last_Name__c: "McKnight", Primary_Email__c: "dan@example.com", Primary_Phone__c: "000-000-0000" });
+  const [dan] = fake.store.Sundial_Customer__c;
+  const h = makeHandler(fake);
+  const q = await call(h, "POST", "/service/jobs", { customer: { id: dan.Id }, job: { billToType: "Other", billToCustomerId: dan.Id }, lines: [{ description: "Truck roll", kind: "Labor", unitPrice: 275 }] });
+  assert.equal(q.status, 201, JSON.stringify(q.body));
+  const job = fake.store.Sundial_Service_Job__c[0];
+  let r = await call(h, "GET", `/service/jobs/${job.Id}/card`);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.customerPays, true, "the payer record is the homeowner's own");
+  assert.equal(r.body.customerPhone, null, "the placeholder is never offered");
+  assert.deepEqual(r.body.sendDefaults, { email: "dan@example.com", phone: null, source: "customer", name: "Dan McKnight" });
+  assert.deepEqual(r.body.phoneOptions, []);
+  // Nothing typed: 409 NO_PHONE, and nothing reaches the texting code.
+  r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "sms" });
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.equal(r.body.code, "NO_PHONE");
+  assert.match(r.body.message, /The customer has no mobile number on file — enter one/);
+  // A typed placeholder / a short number: 400 RECIPIENT_INVALID.
+  for (const bad of ["000-000-0000", "602-555"]) {
+    r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "sms", toPhone: bad });
+    assert.equal(r.status, 400, bad);
+    assert.equal(r.body.code, "RECIPIENT_INVALID");
+  }
+  assert.equal(texts.length, 0, "no text was attempted");
+  // The real contact typed in the box (toPhone, or the older `to`): sent there, on the job's thread.
+  r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "sms", toPhone: "785-772-1202" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.to, "+17857721202");
+  assert.equal(texts[0].to, "+17857721202");
+  assert.equal(texts[0].job.Id, job.Id);
+  r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "sms", to: "(785) 772-1202" });
+  assert.equal(r.status, 200);
+  const acts = fake.activity.filter((a) => a.details?.cardLink === "sms");
+  assert.equal(acts.at(-1).details.to, "+17857721202", "the activity row records the recipient");
+  // A typed email that is not one: 400.
+  r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "email", to: "not-an-email" });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.code, "RECIPIENT_INVALID");
+
+  // The dropdown on a Partner job: the payer first, then the homeowner's numbers, labelled, no repeats.
+  dan.Primary_Phone__c = "602-555-0101";
+  dan.Secondary_Phone__c = "(602) 555-0101"; // the same number again
+  dan.Co_Owner_Name__c = "Kale Dankenbring";
+  dan.Co_Owner_Phone__c = "785-772-1202";
+  dan.Alternate_Contact_Phone__c = "111-111-1111";
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "APS", Is_Company__c: true, Company_Name__c: "APS", Primary_Email__c: "ap@aps.example", Primary_Phone__c: "480-555-0199" });
+  const aps = fake.store.Sundial_Customer__c.at(-1);
+  job.Bill_To_Type__c = "Leasing Partner";
+  job.Bill_To_Customer__c = aps.Id;
+  r = await call(h, "GET", `/service/jobs/${job.Id}/card`);
+  assert.equal(r.body.customerPays, false);
+  assert.deepEqual(r.body.sendDefaults, { email: "ap@aps.example", phone: "+14805550199", source: "billTo", name: "APS" });
+  assert.deepEqual(r.body.phoneOptions.map((o) => [o.label, o.phone, o.whose]), [
+    ["Bill To: APS", "+14805550199", "billTo"],
+    ["Customer: Dan McKnight", "+16025550101", "customer"],
+    ["Co-owner: Kale Dankenbring", "+17857721202", "coOwner"],
+  ]);
+  // Nothing typed → the payer's number, never the homeowner's.
+  texts.length = 0;
+  r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "sms" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(texts[0].to, "+14805550199");
+  // A payer whose only number is a placeholder: 409, the homeowner's number is NOT used.
+  aps.Primary_Phone__c = "000-000-0000";
+  texts.length = 0;
+  r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "sms" });
+  assert.equal(r.status, 409);
+  assert.match(r.body.message, /APS has no mobile number on file/);
+  assert.equal(texts.length, 0);
+});
+
 test("2026-11-19 (Harmon): a card on file on ANY Bill To — the card belongs to the PAYER record (the company on a Partner job), the link goes to the payer, a by-name-only payer is refused until the office picks the record", async () => {
   const fake = fakeSalesforce();
   fake.stripeSecret = STRIPE_SECRET;
@@ -2584,7 +2701,7 @@ test("2026-11-19 (Harmon): a card on file on ANY Bill To — the card belongs to
   // 3. The link goes to the payer's phone / email, not the homeowner's.
   r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "sms" });
   assert.equal(r.status, 200, JSON.stringify(r.body));
-  assert.equal(texts[0].to, "480-555-0199");
+  assert.equal(texts[0].to, "+14805550199");
   assert.ok(texts[0].body.startsWith("Hi SunRun,"), texts[0].body);
   r = await call(h, "POST", `/service/jobs/${job.Id}/card-link`, { via: "email" });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -3131,7 +3248,9 @@ test("club: a truck roll bought online is an approved estimate + a job paid as t
   assert.ok(est.Deposit_Paid_At__c);
   // The office's bell (D-074): the booking, then the deposit — each keyed so a replay is silent.
   const booking = fake.notes.find((n) => n.kind === "booking");
-  assert.deepEqual([booking.to, booking.category, booking.url, booking.dedupeKey], ["office", "customer_message", `/service/jobs/${job.Id}`, `club:booking:${job.Id}`]);
+  // D-074 am. 5: the booking is a new Service intake — the intake audience, not the whole office; same key.
+  assert.deepEqual([booking.to, booking.category, booking.url, booking.dedupeKey], ["audience", "service_new_intake", `/service/jobs/${job.Id}`, `club:booking:${job.Id}`]);
+  assert.equal(fake.notes.filter((n) => n.recordSfId === job.Id && n.kind !== "deposit_paid").length, 1, "one bell for the booking");
   assert.match(booking.title, /^Online booking started: Dee Fox/);
   const dep = fake.notes.find((n) => n.kind === "deposit_paid");
   assert.equal(dep.title, `Deposit received: $275.00 on ${job.Name} · Dee Fox`);
@@ -3144,6 +3263,7 @@ test("club: a truck roll bought online is an approved estimate + a job paid as t
   const callMe = fake.notes.find((n) => n.kind === "call_me");
   assert.equal(callMe.title, "Website service request: Dee Fox (SVC-00002)");
   assert.equal(callMe.body, "Dee Fox asked for a call from the website.");
+  assert.deepEqual([callMe.to, callMe.category, callMe.dedupeKey], ["audience", "service_new_intake", `request:${callMe.recordSfId}`]);
   assert.equal(fake.store.Sundial_Customer__c.length, 1);
   const req = fake.store.Sundial_Service_Job__c[1];
   assert.equal(req.Needs_Intake_Review__c, true);

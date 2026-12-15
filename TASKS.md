@@ -4,6 +4,17 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-15 — Paige King: card link to the payer + switchable intake bell (D-072 am. 22, D-074 am. 5)
+
+- [x] Textable-number check in `lib/twilio.js`, used by send-to (estimate / invoice / photo report), sms-send and the card link — 2026-12-15
+- [x] `GET /service/jobs/{id}/card` `sendDefaults` + `phoneOptions`; `POST …/card-link` `toPhone`, `RECIPIENT_INVALID` / `NO_PHONE` — 2026-12-15
+- [x] `service_new_intake` + `service_new_customer` (opt-in audience), website call-me / booking moved, `GET /notify/config` `defaults` — 2026-12-15
+- [x] Deploy `sundial-service-estimate`, `sundial-service-public`, `sundial-service-board`, `sundial-sms`, `sundial-sf-update`, `sundial-notify`, `sundial-comment-notify` — 2026-12-15
+- [ ] harmon-crm: the card's Text-link box (dropdown from `phoneOptions` + "Enter another number", editable number prefilled from `sendDefaults.phone`, sent as `toPhone`; the email box editable the same way; show `RECIPIENT_INVALID` / `NO_PHONE` messages)
+- [ ] harmon-crm: Settings → Notifications "New Service intakes" + "New Service customers" in `lib/notify-api.ts`, starting from `/notify/config` `defaults`; bell icon / label for kinds `intake` and `customer_unassigned`; `docs/portal-feature-inventory.md` rows
+- [ ] conops-demo: the same portal changes after harmon-crm
+- [ ] Tell Harmon: an intake rings only when an intake answer is filled in; Yvonne / Ellen / Paige switch the two bells on themselves
+
 ## 2026-12-14 — Service leads by Lead Source (Ralph Romano)
 
 - [x] A blank `customer.lead_source` group reads "Not recorded" (screen, CSV, email); a blank group's CSV detail rows carry its label — 2026-12-14

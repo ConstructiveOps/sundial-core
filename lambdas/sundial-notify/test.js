@@ -35,7 +35,7 @@ function setup(over = {}) {
       tenantId: TENANT,
       tenantSlug: "harmon",
       authUserId: over.authUserId ?? ME,
-      user: { id: "a0U-beth", firstName: "Beth", lastName: "Ortiz" },
+      user: { id: "a0U-beth", firstName: "Beth", lastName: "Ortiz", accessLevel: over.level ?? "Admin", defaultDepartment: over.department ?? null },
       access: { level: over.level ?? "Admin", scope: over.scope ?? "tenant", userId: "a0U-beth", tenantId: TENANT },
     }),
     sfQuery: async (soql) => {
@@ -83,9 +83,19 @@ test("config exposes only the public key; not configured is honest", async () =>
   const { call } = setup();
   const r = await call("GET", "/notify/config");
   assert.equal(r.status, 200);
-  assert.deepEqual(r.body, { pushConfigured: true, publicKey: "PUB" });
+  const off = { service_new_intake: false, service_new_customer: false };
+  assert.deepEqual(r.body, { pushConfigured: true, publicKey: "PUB", defaults: off });
   const q = setup({ noPush: true });
-  assert.deepEqual((await q.call("GET", "/notify/config")).body, { pushConfigured: false, publicKey: null });
+  assert.deepEqual((await q.call("GET", "/notify/config")).body, { pushConfigured: false, publicKey: null, defaults: off });
+});
+
+test("D-074 am. 5: config tells the portal where the two Service intake switches START for the caller — on for the Service department's Admin / Manager / Executive, off for everyone else", async () => {
+  const on = { service_new_intake: true, service_new_customer: true };
+  const off = { service_new_intake: false, service_new_customer: false };
+  assert.deepEqual((await setup({ department: "Service" }).call("GET", "/notify/config")).body.defaults, on);
+  assert.deepEqual((await setup({ department: "Service", level: "Manager" }).call("GET", "/notify/config")).body.defaults, on);
+  assert.deepEqual((await setup({ department: "Residential Solar", level: "Executive" }).call("GET", "/notify/config")).body.defaults, off);
+  assert.deepEqual((await setup({ department: null, level: "Manager" }).call("GET", "/notify/config")).body.defaults, off, "a blank department starts off — they can switch it on");
 });
 
 test("subscribe: stamps the caller from the JWT, replaces on the same endpoint; a bad body is 400; tech app tag", async () => {

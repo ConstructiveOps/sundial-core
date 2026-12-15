@@ -1,6 +1,6 @@
 # Notifications — the bell, browser pop-ups and Web Push (`lib/notify.js` + `sundial-notify`)
 
-**Status:** built 2026-09-21 (D-074). Two audiences, seven categories, one notifier.
+**Status:** built 2026-09-21 (D-074). Three audiences (office, tech, dealer), ten categories, one notifier. Service intake bells reworked 2026-12-15 (D-074 am. 5).
 
 This page is the runbook: what to create, what to paste where, who hears what, and what to check when somebody says they were not told.
 
@@ -15,14 +15,28 @@ This page is the runbook: what to create, what to paste where, who hears what, a
 | Office | `tech_activity` | a tech clocks in, completes, marks a no-show — or a call is still `Scheduled` 30 minutes past its start | the job |
 | Office | `money` | deposit or invoice paid, a card failed, club join / ended / past due / cancellation scheduled | the job / membership |
 | Office | `customer_approval` | **"Customer approvals & declines"** (2026-12-08): the customer or partner approved or declined an estimate on the public page. Its own switch so it can be muted apart from money; on by default (a missing key is ON — so someone who had muted `money` hears these again) | the estimate |
-| Office | `customer_message` | an inbound text (matched or not), a website call-me, an online booking | the job (or `/service`) |
+| Office | `customer_message` | an inbound text (matched or not). (The website call-me and online booking moved to `service_new_intake` on 2026-12-15.) | the job (or `/service`) |
+| Intake audience | `service_new_intake` | **"New Service intakes"** (D-074 am. 5, 2026-12-15): a New Customer / New Estimate / New Job popup or Add to Service request that **wrote at least one intake answer** on the customer (new or existing customer; the request's own "Tell us more" counts) — and every website **call-me** (`request:{jobId}`) and **online booking** (`club:booking:{jobId}`). Answers already on the record, old imported text and customer-page edits do not count, so the leasing partner's bulk work orders (no answers) stay silent. Dedupe `service_new_intake:{customerId}:{jobId \| estimateId}` (Add to Service: `…:customer:{minute}`) | the job / estimate the popup made (Add to Service: the customer's Service view) |
+| Intake audience | `service_new_customer` | **"New Service customers"** (was always-on `service_intake` until 2026-12-15): a Service customer created, un-archived or first tagged Service with nobody in Assigned To — **only when the same request did not already ring `service_new_intake`**. From the popups, Add to Service, and the customer page's own edits / creates (`sundial-sf-update`). Dedupe key unchanged (`service_intake:unassigned:…`) | `/service/customers/{id}` |
 | Dealer + rep | `stage` | **every** stage change of their deal (dealer module step 6, 2026-10-26): the Customer's `Stage__c` moves, the linked Solar's `Stage__c` moves, or a new Solar project appears (`kind` customer / solar / solar_created) — from ANY path (portal, Flows, Aurora, Zapier, Salesforce admin), because the hook is a trigger on the cache. Recipients: the deal's rep (profile `sundial_user_id` = `sales_rep_sf_id`, scope own / dealer only) + every dealer-scope profile of its `dealer_sf_id`; a solar with neither uses its customer's. **Harmon staff are never told by this.** Title `<customer> → <stage>` (raw picklist value), body "Previously: <old stage>". A stage off the journey still notifies. **When:** at the cache row's next refresh — a portal save only flags the row stale, so the push follows the next read of that record (seconds) or the 5-minute sync (worst case); measured end to end 2026-10-27, `scripts/verify-dealer-module.mjs` | `/dealer/customers/{customerId}` (push `app: 'dealer'`) |
 | Dealer + rep | `mention` | as above, after D-086's private-comment guard | `/dealer/customers/{customerId}` (push `app: 'dealer'`) |
-| Service managers / the assignee | `service_intake` | **always on — no switch** (Harmon, 2026-10-02): a Service customer created, un-archived or first tagged Service with nobody in Assigned To → every active Admin / Manager / Executive whose default department is Service (minus whoever did it); someone put in Assigned To → that person (not when they assigned themselves). From the Service popups and Add to Service (estimate Lambda) and from the customer page's own edits (`sundial-sf-update`). `lib/service-intake-alerts.js` | `/customers/{id}` |
+| The assignee | `service_intake` | **"Assigned to you" — always on, no switch** (Harmon, 2026-10-02): someone was put in a Service customer's Assigned To → that person (not when they assigned themselves). From the popups and Add to Service (estimate Lambda) and the customer page (`sundial-sf-update`). When the same request is also an intake, the assignee is left out of the intake bell | `/service/customers/{id}` |
 
 "The office" = everyone in the tenant whose `profiles.access_scope` is `tenant`, minus whoever did the thing. **"On my way" does not ring the office** — the board's live blocks carry it; seven techs a morning would be noise.
 
-Each person can switch a category off in **Settings → Notifications** (a missing switch is ON; dealers and reps see `DEALER_CATEGORIES` = stage, mention), and can turn browser pop-ups off separately. `service_intake` is deliberately on neither list: it rides on whether the person has notifications at all. The `mention` bell is independent of the "Email me when I'm @-mentioned" switch.
+Each person can switch a category off in **Settings → Notifications** (a missing switch is ON; dealers and reps see `DEALER_CATEGORIES` = stage, mention), and can turn browser pop-ups off separately. `service_intake` ("Assigned to you") is deliberately on neither list: it rides on whether the person has notifications at all. The `mention` bell is independent of the "Email me when I'm @-mentioned" switch.
+
+### The intake audience (D-074 amendment 5, 2026-12-15) — the two opt-in switches
+
+`service_new_intake` and `service_new_customer` (`OPT_IN_CATEGORIES`) do **not** start ON for everyone:
+
+- **On by default** for every active **Admin / Manager / Executive whose Default Department is Service** (`lib/service-intake-alerts.js` `serviceManagerIds` / `isIntakeDefaultAudience`). They can switch it off; a missing key is ON.
+- **Off by default** for everyone else in the office (`access_scope = tenant`). They hear it only after switching it ON in Settings (`notify_prefs.service_new_intake = true`). Techs, dealers and reps are never in the audience.
+- The person who did it is left out; so is an assignee who was just rung by "Assigned to you".
+- **The portal never works out the default.** `GET /notify/config` returns `defaults: { service_new_intake, service_new_customer }` for the caller; the switch shows `notify_prefs[key] ?? defaults[key]`, and a click writes an explicit `true` / `false`.
+- Delivery: `notifier.toAudience({ defaultUserSfIds, exceptUserSfIds, … })` — the defaults through `profilesForUsers`, everyone else in the office as `optIn` recipients (`prefOptedIn`: only an explicit `true`).
+
+**Office users with a blank Default Department start OFF — and that is deliberate.** On 2026-12-15 Harmon's two busiest Service office users (Yvonne B., Manager; Ellen L., Admin) have no department. Setting it to Service would also put them on the tech rate sheet (`labor.js` `listRates`), on the dispatch board's fallback column list (`sundial-service-board` index.js, while nobody is ticked On Dispatch Board) and change their landing page, so we do not ask for it. They (and anyone else, e.g. Paige King in Residential Solar) turn **New Service intakes** / **New Service customers** on themselves in Settings → Notifications.
 
 ## The three deliveries
 

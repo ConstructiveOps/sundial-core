@@ -46,6 +46,7 @@ import { candidateSoql, matchCandidates, normalizeNewCustomer, CANDIDATE_SELECT,
 import { ESTIMATE_SF_OBJECT, JOB_SF_OBJECT } from "./fields.js";
 import { ITEM_SELECT, ITEM_SF_OBJECT } from "./pricebook.js";
 import { CLUB_BOOKING_APPROVAL_METHOD } from "../../lib/approval-methods.js";
+import { notifyIntakeAudience, SERVICE_NEW_INTAKE_CATEGORY } from "../../lib/service-intake-alerts.js";
 
 
 export const PLAN_SF_OBJECT = "Sundial_Service_Plan__c";
@@ -479,7 +480,11 @@ export function createClubHandlers(d, h) {
    * bell = { tenantId, category, kind, url?, recordType?, recordSfId?, dedupeKey }
    */
   async function notifyTeam(cfg, { subject, lines, bell }) {
-    if (bell?.tenantId && h.notifier) {
+    if (bell?.tenantId && h.notifier && bell.category === SERVICE_NEW_INTAKE_CATEGORY) {
+      // The website's call-me and booking are new Service intakes (D-074 amendment 5): the intake
+      // audience, not the whole office. Their dedupe keys are unchanged.
+      await notifyIntakeAudience({ notifier: h.notifier, sfQuery: d.sfQuery, tenantId: bell.tenantId, category: bell.category, kind: bell.kind, title: subject, body: lines[0] ?? null, url: bell.url ?? null, recordType: bell.recordType ?? null, recordSfId: bell.recordSfId ?? null, dedupeKey: bell.dedupeKey ?? null });
+    } else if (bell?.tenantId && h.notifier) {
       await h.notifier.toOffice({ tenantId: bell.tenantId, category: bell.category, kind: bell.kind, title: subject, body: lines[0] ?? null, url: bell.url ?? null, recordType: bell.recordType ?? null, recordSfId: bell.recordSfId ?? null, dedupeKey: bell.dedupeKey ?? null });
     }
     if (!cfg?.teamEmail || !d.isEmailConfigured?.()) return { sent: false };
@@ -898,7 +903,7 @@ export function createClubHandlers(d, h) {
         return jsonResponse(502, cors, { error: "stripe_error", code: "STRIPE_ERROR", message: "We couldn't start the payment. Please give us a call — your request has been received." });
       }
       const cfg = await clubConfig(t.slug);
-      await notifyTeam(cfg, { subject: `Online booking started: ${name} — ${plan.Name}`, lines: [`${name} is booking a ${plan.Name} online ($${money(totals.depositAmount).toFixed(2)}). The job is on the board once they pay; if they don't, it stays in Needs Intake Review.`, `Address: ${customer.Street__c ? [customer.Street__c, customer.City__c, customer.State__c, customer.Postal_Code__c].filter(Boolean).join(", ") : "—"}`, `Phone: ${customer.Primary_Phone__c ?? "—"} · Email: ${customer.Primary_Email__c ?? "—"}`, issue ? `The issue: ${issue}` : null].filter(Boolean), bell: { tenantId: t.tenantId, category: "customer_message", kind: "booking", url: `/service/jobs/${job.id}`, recordType: "job", recordSfId: job.id, dedupeKey: `club:booking:${job.id}` } });
+      await notifyTeam(cfg, { subject: `Online booking started: ${name} — ${plan.Name}`, lines: [`${name} is booking a ${plan.Name} online ($${money(totals.depositAmount).toFixed(2)}). The job is on the board once they pay; if they don't, it stays in Needs Intake Review.`, `Address: ${customer.Street__c ? [customer.Street__c, customer.City__c, customer.State__c, customer.Postal_Code__c].filter(Boolean).join(", ") : "—"}`, `Phone: ${customer.Primary_Phone__c ?? "—"} · Email: ${customer.Primary_Email__c ?? "—"}`, issue ? `The issue: ${issue}` : null].filter(Boolean), bell: { tenantId: t.tenantId, category: SERVICE_NEW_INTAKE_CATEGORY, kind: "booking", url: `/service/jobs/${job.id}`, recordType: "job", recordSfId: job.id, dedupeKey: `club:booking:${job.id}` } });
       return jsonResponse(200, cors, { url: session.url, jobId: job.id, estimateId: est.id, amount: money(totals.depositAmount), mode: stripe.config.mode });
     },
 
@@ -931,7 +936,7 @@ export function createClubHandlers(d, h) {
       const number = jobRow?.[0]?.Name ?? null;
       const name = customer.Name || [customer.First_Name__c, customer.Last_Name__c].filter(Boolean).join(" ");
       const cfg = await clubConfig(t.slug);
-      await notifyTeam(cfg, { subject: `Website service request: ${name}${number ? ` (${number})` : ""}`, lines: [`${name} asked for a call from the website.`, `Phone: ${customer.Primary_Phone__c ?? "—"} · Email: ${customer.Primary_Email__c ?? "—"}`, `Address: ${[customer.Street__c, customer.City__c, customer.State__c, customer.Postal_Code__c].filter(Boolean).join(", ") || "—"}`, message ? `They wrote: ${message}` : "They didn't describe the issue.", `The job is in Needs Intake Review in Sundial.`], bell: { tenantId: t.tenantId, category: "customer_message", kind: "call_me", url: `/service/jobs/${job.id}`, recordType: "job", recordSfId: job.id, dedupeKey: `request:${job.id}` } });
+      await notifyTeam(cfg, { subject: `Website service request: ${name}${number ? ` (${number})` : ""}`, lines: [`${name} asked for a call from the website.`, `Phone: ${customer.Primary_Phone__c ?? "—"} · Email: ${customer.Primary_Email__c ?? "—"}`, `Address: ${[customer.Street__c, customer.City__c, customer.State__c, customer.Postal_Code__c].filter(Boolean).join(", ") || "—"}`, message ? `They wrote: ${message}` : "They didn't describe the issue.", `The job is in Needs Intake Review in Sundial.`], bell: { tenantId: t.tenantId, category: SERVICE_NEW_INTAKE_CATEGORY, kind: "call_me", url: `/service/jobs/${job.id}`, recordType: "job", recordSfId: job.id, dedupeKey: `request:${job.id}` } });
       return jsonResponse(201, cors, { success: true, jobNumber: number });
     },
 

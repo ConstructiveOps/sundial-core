@@ -109,7 +109,7 @@ import { renderPhotoReportPdf as realRenderPhotoReportPdf } from "../../lib/phot
 import { resizeJpegForReport as realResizeJpegForReport, ORIENTATION_HEAD_BYTES } from "../../lib/image-resize.js";
 import { createSmsSender } from "../../lib/sms-send.js";
 import { createNotifier } from "../../lib/notify.js";
-import { alertAssigned, alertUnassignedCustomer } from "../../lib/service-intake-alerts.js";
+import { alertAssigned, alertNewIntake, alertUnassignedCustomer } from "../../lib/service-intake-alerts.js";
 // 2026-10-22: the customer's feed gets the server's own intake / assignment lines (D-084);
 // a new follow-up date ticks Follow-up needed.
 import { commentOnCustomerWrite, userDisplayName } from "../../lib/intake-comment.js";
@@ -966,6 +966,7 @@ export function createHandler(deps = {}) {
       // Newly Service (the intake alert cares): the department tag was not there before this call.
       const taggedNow = !String(customer[CUSTOMER_TYPE_FIELD] ?? "").split(";").map((x) => x.trim()).includes(PROJECT_TYPE_TAG);
       let unarchived = false;
+      let intakeAnswered = []; // the intake answers this request actually WROTE (the new-intake bell's rule)
       for (const t of tags) {
         const merged = unionProjectTypes(customer[t.field], t.tag);
         if (merged) upd[t.field] = merged;
@@ -1000,6 +1001,7 @@ export function createHandler(deps = {}) {
         try {
           await d.sfUpdateRecord(CUSTOMER_SF_OBJECT, customer.Id, upd);
           Object.assign(customer, upd);
+          intakeAnswered = Object.keys(intake);
           if (intakeBefore) await customerFeedLines(ctx, customer.Id, intakeBefore, intake);
           await markStale(CACHE.customer, [customer.Id], tenantId);
           const [field, to] = Object.entries(upd)[0]; // one feed row per pick; `fields` carries both when both changed
@@ -1010,7 +1012,7 @@ export function createHandler(deps = {}) {
           unarchived = false;
         }
       }
-      return { ok: true, customer, created: false, warnings, events, unarchived, taggedNow };
+      return { ok: true, customer, created: false, warnings, events, unarchived, taggedNow, intakeAnswered };
     }
 
     if (spec.new) {
@@ -1072,7 +1074,7 @@ export function createHandler(deps = {}) {
       const customer = { Id: created.id, ...fields };
       await customerFeedLines(ctx, customer.Id, {}, intake);
       events.push({ event: EVENTS.CUSTOMER_CREATED, recordType: "customer", recordSfId: customer.Id, details: { name: fields.Name, tagged: tag ? [tag] : [], viaPopup: true, intake: Object.keys(intake).length ? Object.keys(intake) : undefined } });
-      return { ok: true, customer, created: true, warnings, events, unarchived: false, taggedNow: true };
+      return { ok: true, customer, created: true, warnings, events, unarchived: false, taggedNow: true, intakeAnswered: Object.keys(intake) };
     }
     return { ok: false, response: bad(cors, "CUSTOMER_REQUIRED", "customer must carry id or new.") };
   }
@@ -1099,19 +1101,37 @@ export function createHandler(deps = {}) {
   }
 
   /**
-   * The Service intake alerts (Harmon, 2026-10-02), after a popup's customer landed:
-   * someone was just put in Assigned To → that person; a customer that is new to Service
-   * (created, un-archived, or tagged Service for the first time) with nobody assigned → the
-   * Service managers. Best-effort, after every write.
+   * The Service intake bells (lib/service-intake-alerts.js; D-074 amendment 5), after a popup's
+   * customer landed. In order, never two bells to one person for one request:
+   *   1. someone was just put in Assigned To → that person ("Assigned to you", always on);
+   *   2. the request WROTE at least one intake answer → "New Service intake" to the intake
+   *      audience, linked to what the popup made (`record`), minus the actor and the assignee;
+   *   3. otherwise a customer new to Service (created, un-archived, or tagged Service for the
+   *      first time) with nobody assigned → "New Service customer" to the same audience.
+   * Best-effort, after every write.
    */
-  async function intakeAlerts(ctx, r, { assignedTo = null, assignedBefore = null } = {}) {
+  async function intakeAlerts(ctx, r, { assignedTo = null, assignedBefore = null, record = null, answered = null } = {}) {
     const customer = r?.customer;
     if (!customer?.Id) return;
-    const reason = r.created ? "created" : r.unarchived ? "unarchived" : r.taggedNow ? "created" : null;
+    const rang = [];
     if (assignedTo && assignedTo !== assignedBefore) {
       await alertAssigned({ notifier: d.notifier, tenantId: ctx.tenantId, customer, assignedToSfId: assignedTo, actorUserSfId: ctx.userId, actorName: ctx.actor?.name ?? null, now: d.now() });
-      return;
+      rang.push(assignedTo);
     }
+    const intake = await alertNewIntake({
+      notifier: d.notifier,
+      sfQuery: d.sfQuery,
+      tenantId: ctx.tenantId,
+      customer: { ...customer, Assigned_To__c: assignedTo || assignedBefore || customer.Assigned_To__c || null },
+      record,
+      answered: answered ?? r.intakeAnswered ?? [],
+      actorUserSfId: ctx.userId,
+      exceptUserSfIds: rang,
+      now: d.now(),
+    });
+    if (intake?.reason !== "no_answers" && intake?.reason !== "no_record") return; // it was an intake: one bell
+    if (rang.length) return;
+    const reason = r.created ? "created" : r.unarchived ? "unarchived" : r.taggedNow ? "created" : null;
     if (!reason || assignedTo || assignedBefore) return;
     await alertUnassignedCustomer({ notifier: d.notifier, sfQuery: d.sfQuery, tenantId: ctx.tenantId, customer: { ...customer, Assigned_To__c: null }, reason, actorUserSfId: ctx.userId, now: d.now() });
   }
@@ -1345,7 +1365,7 @@ export function createHandler(deps = {}) {
       const full = await loadEstimate(est.id, tenantId);
       const { totals } = await recomputeAndStore(full, tenantId, { live: true });
       await flushEvents(ctx, customerEvents, { estimateSfId: est.id });
-      if (resolved) await intakeAlerts(ctx, resolved);
+      if (resolved) await intakeAlerts(ctx, resolved, { record: { type: "estimate", id: est.id, number: full?.Name ?? null } });
       await act(ctx, {
         event: EVENTS.ESTIMATE_CREATED, recordType: "estimate", recordSfId: est.id, estimateSfId: est.id,
         details: { number: full?.Name ?? null, isTemplate: body?.isTemplate === true, customerId: customer?.Id ?? null, customerCreated, linesCreated: lineResult.createdIds.length + (template?.count ?? 0), templateId: body?.templateId ?? null, total: totals.total },
@@ -1913,18 +1933,22 @@ export function createHandler(deps = {}) {
       // The feed's lines for THIS write (the request's description, the assignee) — the intake
       // answers were already commented by resolveCustomer. What they were before, for the diff.
       const feedBefore = created ? {} : { Assigned_To__c: customer.Assigned_To__c ?? null, Description__c: customer.Description__c ?? null };
+      let serviceFieldsWritten = false;
       if (Object.keys(upd).length) {
         try {
           await d.sfUpdateRecord(CUSTOMER_SF_OBJECT, customer.Id, upd);
           await markStale(CACHE.customer, [customer.Id], tenantId);
           await customerFeedLines(ctx, customer.Id, feedBefore, upd);
           events.push({ event: EVENTS.CUSTOMER_TAGGED, recordType: "customer", recordSfId: customer.Id, details: { field: SERVICE_STAGE_FIELD, to: upd[SERVICE_STAGE_FIELD] ?? null, fields: upd, service: true } });
+          serviceFieldsWritten = true;
         } catch (e) {
           warnings.push(`Customer saved, but the Service fields were not: ${e?.sfBody || e?.message || e}`);
         }
       }
       await flushEvents(ctx, events, {});
-      await intakeAlerts(ctx, r, { assignedTo: upd.Assigned_To__c ?? null, assignedBefore: customer.Assigned_To__c ?? null });
+      // The request's own "Tell us more" (req.description) is an intake answer too, once written.
+      const answered = [...(r.intakeAnswered || []), ...(upd.Description__c !== undefined && !(r.intakeAnswered || []).includes("description") && serviceFieldsWritten ? ["description"] : [])];
+      await intakeAlerts(ctx, r, { assignedTo: upd.Assigned_To__c ?? null, assignedBefore: customer.Assigned_To__c ?? null, record: { type: "customer", id: customer.Id }, answered });
       return jsonResponse(created ? 201 : 200, cors, {
         success: true,
         customerId: customer.Id,
@@ -1987,7 +2011,7 @@ export function createHandler(deps = {}) {
       const full = await loadEstimate(est.id, tenantId);
       const { totals } = await recomputeAndStore(full, tenantId, { live: true });
       await flushEvents(ctx, customerEvents, { estimateSfId: est.id, jobSfId: job.id });
-      await intakeAlerts(ctx, r);
+      await intakeAlerts(ctx, r, { record: { type: "job", id: job.id } });
       await act(ctx, { event: EVENTS.JOB_CREATED, recordType: "job", recordSfId: job.id, jobSfId: job.id, estimateSfId: est.id, details: { quickCreate: true, customerId: customer.Id, customerCreated, linesCreated: lineResult.createdIds.length + (template?.count ?? 0), total: totals.total } });
       return jsonResponse(201, cors, {
         success: true,

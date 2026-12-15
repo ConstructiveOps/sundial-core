@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHandler, matchRoute, twilioConfigFrom, fromNumberFor, tenantSlugForNumber, messageToView } from "./index.js";
-import { expectedSignature, toE164, last10, prettyPhone, requestUrl, requestUrls, parseFormBody, mediaFrom } from "./twilio.js";
+import { expectedSignature, toE164, isTextablePhone, textableE164, last10, prettyPhone, requestUrl, requestUrls, parseFormBody, mediaFrom } from "./twilio.js";
 
 const TENANT = "a1W7y000007AszBEAS";
 const USER = "a0U000000000001";
@@ -475,4 +475,26 @@ test("messageToView never leaks table columns and tolerates a bare row", () => {
   assert.deepEqual(Object.keys(v).sort(), ["at", "body", "direction", "errorCode", "from", "fromPretty", "id", "jobId", "media", "sentByName", "status", "to", "toPretty", "updatedAt"]);
   assert.equal(v.body, "");
   assert.deepEqual(v.media, []);
+});
+
+test("D-072 am. 22: a placeholder number on file is no number (NO_PHONE, Twilio never called); a typed placeholder is RECIPIENT_INVALID", async () => {
+  const fake = makeFake();
+  seedJob(fake, { Primary_Phone_at_Creation__c: "000-000-0000" });
+  fake.store.customers[0].Primary_Phone__c = "000-000-0000"; // SVC-02845's customer
+  const r = await jwt(fake.handler, "POST", "/service/jobs/J1/sms", { body: "hi" });
+  assert.equal(r.statusCode, 400);
+  assert.equal(json(r).code, "NO_PHONE");
+  const typed = await jwt(fake.handler, "POST", "/service/jobs/J1/sms", { body: "hi", to: "111-111-1111" });
+  assert.equal(typed.statusCode, 400);
+  assert.equal(json(typed).code, "RECIPIENT_INVALID");
+  assert.equal(fake.sends.length, 0, "nothing reached Twilio");
+  assert.equal(fake.store.sms.length, 0, "and no failed row was written");
+});
+
+test("isTextablePhone / textableE164: area code and exchange start 2-9, never one digit ten times", () => {
+  for (const ok of ["(602) 555-1212", "1 785 772 1202", "+16235550142"]) assert.equal(isTextablePhone(ok), true, ok);
+  for (const bad of ["000-000-0000", "111-111-1111", "999-999-9999", "102-555-1212", "602-055-1212", "602-155-1212", "12345", "", null, "abc"]) assert.equal(isTextablePhone(bad), false, String(bad));
+  assert.equal(textableE164("785-772-1202"), "+17857721202");
+  assert.equal(textableE164("000-000-0000"), null);
+  assert.equal(toE164("000-000-0000"), "+10000000000", "toE164 itself is unchanged (inbound matching relies on it)");
 });

@@ -1,5 +1,48 @@
 # Sundial — Progress Log
 
+## 2026-12-15 — Paige King's two Service asks: the card link to the payer (D-072 am. 22) and a switchable intake bell (D-074 am. 5)
+
+**Asked (Harmon, Paige King, 2026-12-11).** (1) Text the card-on-file link to the Bill To party, choosing from the numbers on file or typing one. (2) A separate, switchable bell for new Service intakes.
+
+**Checked first (read-only).** SVC-02845's card text went to `+10000000000`: the payer record is the job's own customer and its phone is `000-000-0000`; Twilio refused it (21211). The same placeholder would have been prefilled and texted by the estimate, invoice and photo-report boxes. Over the 30 days to 2026-12-11, the "nobody assigned" bell rang 579 times for 196 customers to 3 people. All 91 APS work orders rang it, with no intake answers.
+
+**Changed.**
+- `lib/twilio.js`: `isTextablePhone` / `textableE164` (`toE164` unchanged).
+- `lib/send-to.js`: sendDefaults / resolveRecipients skip a placeholder on file and refuse a typed one. New `phoneOptions` and `PHONE_OPTION_FIELDS`.
+- `lib/sms-send.js`:
+  - `customerPhoneFor` skips placeholders.
+  - `sendText` refuses a typed `to` that cannot take a text, with the new code `RECIPIENT_INVALID`.
+- `sundial-service-estimate/stripe.js`:
+  - `GET …/card` adds `sendDefaults` and `phoneOptions`.
+  - `POST …/card-link` takes `toPhone` (`to` still accepted). Invalid → 400 `RECIPIENT_INVALID`; no textable number → 409 `NO_PHONE`, nothing sent. A typed email is validated too.
+- `lib/notify.js`:
+  - Categories `service_new_intake` and `service_new_customer` in `OFFICE_CATEGORIES`, and `OPT_IN_CATEGORIES`.
+  - `prefOptedIn`; `deliver` honours `optIn` recipients.
+  - `notifier.toAudience`.
+- `lib/service-intake-alerts.js`: `alertNewIntake`, `notifyIntakeAudience`, `isIntakeDefaultAudience`, `notifyDefaultsFor`. `alertUnassignedCustomer` moves to `service_new_customer` and the audience; the dedupe key is unchanged.
+- `sundial-service-estimate`:
+  - `resolveCustomer` returns `intakeAnswered`.
+  - `intakeAlerts` rings in this order: assigned → intake → otherwise nobody-assigned.
+  - The intake bell links the estimate / job / customer.
+  - `club.js`: call-me and booking go to `service_new_intake` and the audience, with the same keys.
+- `sundial-notify`: `GET /notify/config` returns `defaults` (each caller's start for the two switches).
+- `package.json`: `lib/service-intake-alerts.test.js` joins `npm test` (it was never run there).
+- Docs: DECISIONS (D-072 am. 22, D-074 am. 5), CLAUDE.md, `docs/api-endpoints.md`, `docs/integrations/push-notifications.md` (the audience, and why Yvonne / Ellen are not re-departmented).
+
+**Tests.**
+- `lib/twilio` cases (in the sms suite).
+- `lib/send-to.test.js`: placeholders and `phoneOptions`.
+- `lambdas/sundial-sms/test.js`: a placeholder on file → `NO_PHONE` with Twilio untouched; a typed one → `RECIPIENT_INVALID`.
+- `lib/notify.test.js`: categories, `prefOptedIn`, `toAudience` (default / opted-out / opted-in / excepted / other tenant, dedupe).
+- `lib/service-intake-alerts.test.js`: the intake rule, the keys, the audience and defaults.
+- `lambdas/sundial-notify/test.js`: `defaults` on config.
+- `lambdas/sundial-service-estimate/test.js`:
+  - an SVC-02845-shaped job: placeholder → 409 and no text; typed number → sent and recorded; dropdown order and labels on a partner job; a payer placeholder never falls back to the homeowner
+  - the popup / Add to Service / archived / job flows: one bell each
+  - the website bells on the new category
+
+Full suite 2289 tests: 2287 pass. The 2 failures are the demo-seed plan tests (`scripts/demo-seed/run.test.js`), which fail identically on master without this change.
+
 ## 2026-12-14 — Service leads by Lead Source: a blank source reads "Not recorded"
 
 **Asked (Harmon, Ralph Romano).** A monthly view of which marketing channels bring Service leads, for cost per lead and cost per deal, on the existing `Lead_Source__c` — no new fields, no portal change. Two saved reports, owned by Tim, shared with Harmon, scheduled monthly on the 1st at 07:00 Arizona to Ralph and Tim: "Service leads by Lead Source" (`customers`) and "Service jobs by Lead Source" (`service_jobs`). Tim creates them by hand on the Reports page; nothing was written to `sundial_reports`.

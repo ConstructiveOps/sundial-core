@@ -46,6 +46,8 @@ import { portalUrlNotConfiguredBody } from "../../lib/tenant-settings.js";
 import { PAYMENT_SELECT, PAYMENT_SF_OBJECT } from "./invoice.js";
 import { ESTIMATE_SF_OBJECT, JOB_SF_OBJECT } from "./fields.js";
 import { payerCustomerIdOf, payerIsHomeowner, payerRecordMissing } from "../../lib/bill-to.js";
+import { isEmail, PHONE_OPTION_FIELDS, phoneOptions, sendDefaults } from "../../lib/send-to.js";
+import { isTextablePhone, textableE164 } from "../../lib/twilio.js";
 
 export const STRIPE_EVENTS_TABLE = "sundial_stripe_events";
 export const TENANT_SF_OBJECT = "Sundial_Tenant__c";
@@ -132,7 +134,7 @@ export function createStripeHandlers(d, h) {
   }
   async function loadCustomer(id, tenantId) {
     if (!SF_ID_RE.test(id || "")) return null;
-    const rows = await d.sfQuery(`SELECT Id, Name, First_Name__c, Last_Name__c, Is_Company__c, Company_Name__c, Client__c, Primary_Email__c, Primary_Phone__c, Stripe_Customer_Id__c FROM ${CUSTOMER_SF_OBJECT} WHERE Id = '${soqlEscapeString(id)}' AND Client__c = '${soqlEscapeString(tenantId)}' LIMIT 1`);
+    const rows = await d.sfQuery(`SELECT Id, Name, First_Name__c, Last_Name__c, Is_Company__c, Company_Name__c, Client__c, Primary_Email__c, Primary_Phone__c, ${PHONE_OPTION_FIELDS}, Stripe_Customer_Id__c FROM ${CUSTOMER_SF_OBJECT} WHERE Id = '${soqlEscapeString(id)}' AND Client__c = '${soqlEscapeString(tenantId)}' LIMIT 1`);
     return rows?.[0] ?? null;
   }
   async function loadEstimateLite(id, tenantId) {
@@ -535,6 +537,23 @@ export function createStripeHandlers(d, h) {
   /** A payer's name for a message: the company name for a company, else First + Last, else Name. */
   const payerDisplayName = (c) => (c ? (c.Is_Company__c === true && c.Company_Name__c ? String(c.Company_Name__c).trim() : [c.First_Name__c, c.Last_Name__c].filter(Boolean).join(" ").trim() || c.Name || null) : null);
   const payerMissingMessage = (job) => `This job bills ${job.Bill_To_Name__c || job.Bill_To_Type__c} by name only — pick the paying company or person in Bill To first, so the card is kept on their record.`;
+  /**
+   * Who the card link goes to (D-072 amendment 22, 2026-12-15) — the card page's send box. The
+   * payer record and the homeowner record (one read each, none when they are the same record),
+   * the box's prefill (`sendDefaults`: the payer's number / email; the homeowner's, then the
+   * job's snapshot, only when the homeowner pays) and the dropdown (`phoneOptions`).
+   */
+  async function cardRecipients(job, tenantId, payerLoaded = undefined) {
+    const payerId = payerCustomerIdOf(job);
+    const payer = payerLoaded !== undefined && payerLoaded?.Id === payerId ? payerLoaded : payerId ? await loadCustomer(payerId, tenantId) : null;
+    const homeowner = payerIsHomeowner(job);
+    const homeId = job.Sundial_Customer__c || null;
+    const home = homeId && homeId === payer?.Id ? payer : homeId ? await loadCustomer(homeId, tenantId) : null;
+    const snapshot = { email: job.Primary_Email_at_Creation__c, phone: job.Primary_Phone_at_Creation__c, name: job.Customer_Name_at_Creation__c };
+    const defaults = homeowner ? sendDefaults({ payer: null, customer: payer ?? home, snapshot }) : sendDefaults({ payer, customer: null, snapshot: {} });
+    const options = phoneOptions({ payer: homeowner ? null : payer, customer: home, snapshot });
+    return { payer, home, homeowner, defaults, options };
+  }
   const cardView = (cof) => ({ configured: cof.configured, mode: cof.mode, cardOnFile: cof.cardOnFile, card: cof.card ? { brand: cof.card.brand, last4: cof.card.last4, expMonth: cof.card.expMonth, expYear: cof.card.expYear } : null, stripeError: cof.error ?? null });
 
   return {
@@ -552,6 +571,8 @@ export function createStripeHandlers(d, h) {
       const invoice = (await money.loadJobInvoices(job.Id, tenantId)).find((i) => i.Status__c !== "Void") ?? null;
       const due = await owedOn({ job, invoice, tenantId });
       const link = await customerLinkFor(job, tenantId, ctx).catch(() => ({ url: null }));
+      const who = await cardRecipients(job, tenantId, cof.customer ?? undefined);
+      const textable = (v) => (isTextablePhone(v) ? v : null);
       return jsonResponse(200, cors, {
         jobId: job.Id,
         ...cardView(cof),
@@ -568,7 +589,11 @@ export function createStripeHandlers(d, h) {
         estimateTotal: due.total ?? null,
         customerUrl: link.url,
         customerEmail: cof.customer?.Primary_Email__c ?? job.Primary_Email_at_Creation__c ?? null,
-        customerPhone: cof.customer?.Primary_Phone__c ?? job.Primary_Phone_at_Creation__c ?? null,
+        // Kept for older portals; a placeholder number (000-000-0000) is never offered.
+        customerPhone: textable(cof.customer?.Primary_Phone__c) ?? textable(job.Primary_Phone_at_Creation__c) ?? null,
+        // The send box (D-072 amendment 22): its prefill and the dropdown of numbers on file.
+        sendDefaults: who.defaults,
+        phoneOptions: who.options,
       });
     },
 
@@ -620,7 +645,13 @@ export function createStripeHandlers(d, h) {
       return jsonResponse(200, cors, { url: session.url, mode: stripe.config.mode });
     },
 
-    /** POST /service/jobs/{id}/card-link { via: "sms"|"email", to? } — the customer adds the card themselves. */
+    /**
+     * POST /service/jobs/{id}/card-link { via: "sms"|"email", toPhone?, to? } — the customer adds
+     * the card themselves. SMS: `toPhone` (or the older `to`) typed in the box wins — a number that
+     * cannot take a text is 400 RECIPIENT_INVALID; else the payer's number, the job's snapshot only
+     * when the homeowner pays; a placeholder on file counts as none → 409 NO_PHONE, nothing sent.
+     * Email: `to` typed wins (400 RECIPIENT_INVALID when it is not an email), else the payer's.
+     */
     async jobCardLink({ ctx, params, body }) {
       const { tenantId, cors } = ctx;
       const job = await money.loadJob(params[0], tenantId);
@@ -643,15 +674,23 @@ export function createStripeHandlers(d, h) {
       if (via === "sms") {
         if (!d.sms) return jsonResponse(503, cors, { error: "not_configured", code: "SMS_NOT_WIRED", message: "Texting is not wired on this Lambda." });
         // A typed number wins; else the payer's own phone; the job's snapshot only for the homeowner.
-        const toPhone = body?.to ? String(body.to) : homeowner ? null : payer?.Primary_Phone__c || null;
-        if (!homeowner && !toPhone) return jsonResponse(409, cors, { error: "send_failed", code: "NO_PHONE", message: `${payerDisplayName(payer) || "The payer"} has no mobile number on file — enter one.` });
+        // Only a number that can really take a text (D-072 amendment 22, SVC-02845's 000-000-0000).
+        const typed = String(body?.toPhone ?? body?.to ?? "").trim();
+        if (typed && !textableE164(typed)) return jsonResponse(400, cors, { error: "bad_request", code: "RECIPIENT_INVALID", invalid: ["phone"], message: "That phone number is not valid." });
+        const toPhone = typed ? textableE164(typed) : textableE164(payer?.Primary_Phone__c) || (homeowner ? textableE164(job.Primary_Phone_at_Creation__c) : null);
+        if (!toPhone) {
+          const who = homeowner ? "The customer" : payerDisplayName(payer) || "The payer";
+          return jsonResponse(409, cors, { error: "send_failed", code: "NO_PHONE", message: `${who} has no mobile number on file — enter one.` });
+        }
         const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: toPhone, body: text, sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null } });
         if (!r.ok) return jsonResponse(r.code === "NO_PHONE" ? 409 : 502, cors, { error: "send_failed", code: r.code || "SMS_FAILED", message: r.code === "NO_PHONE" ? "No mobile number on this job — enter one." : r.error || "The text could not be sent." });
         await h.act(ctx, { event: EVENTS.JOB_UPDATED, recordType: "job", recordSfId: job.Id, jobSfId: job.Id, estimateSfId: job.Estimate__c ?? null, details: { cardLink: "sms", to: r.to ?? null, via: "office" } });
         return jsonResponse(200, cors, { success: true, via, to: r.to ?? null, url: link.url });
       }
       if (!d.isEmailConfigured || !d.isEmailConfigured()) return jsonResponse(503, cors, { error: "not_configured", code: "EMAIL_NOT_WIRED", message: "Email is not wired on this Lambda." });
-      const to = (body?.to ? String(body.to).trim() : "") || payer?.Primary_Email__c || (homeowner ? job.Primary_Email_at_Creation__c : null) || null;
+      const typedEmail = body?.to ? String(body.to).trim() : "";
+      if (typedEmail && !isEmail(typedEmail)) return jsonResponse(400, cors, { error: "bad_request", code: "RECIPIENT_INVALID", invalid: ["email"], message: "That email is not valid." });
+      const to = typedEmail || payer?.Primary_Email__c || (homeowner ? job.Primary_Email_at_Creation__c : null) || null;
       if (!to) return jsonResponse(409, cors, { error: "no_email", code: "NO_EMAIL", message: `${homeowner ? "The customer" : payerDisplayName(payer) || "The payer"} has no email address on file — enter one.` });
       const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
       const subject = `Keep a card on file for ${job.Name}${brand ? ` — ${brand}` : ""}`;

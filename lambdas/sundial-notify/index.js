@@ -1,7 +1,8 @@
 // sundial-notify — the notification service's own routes + the reminder sweep (D-074).
 //
-//   GET    /notify/config              { pushConfigured, publicKey }  the VAPID public key the
-//                                       browser subscribes with (never the private one)
+//   GET    /notify/config              { pushConfigured, publicKey, defaults }  the VAPID public
+//                                       key the browser subscribes with (never the private one),
+//                                       and where the caller's opt-in switches START (D-074 am. 5)
 //   POST   /notify/subscriptions       { endpoint, keys:{p256dh,auth}, app? }  turn push on for
 //                                       THIS browser / phone — the row is stamped with the
 //                                       caller's verified identity, never request input
@@ -58,6 +59,7 @@ import { alwaysEnforcedAccess, assertAction } from "../../lib/access-enforce.js"
 import { corsHeaders, normalizeHeaders, jsonResponse, mapIdentityError, parseJsonBody, httpMethod } from "../../lib/http.js";
 import { CATEGORIES, SUBSCRIPTIONS_TABLE, createNotifier, fmtTime, jobLabel, realSendPush } from "../../lib/notify.js";
 import { createStageHandler, isStageWebhook } from "./stage.js";
+import { notifyDefaultsFor } from "../../lib/service-intake-alerts.js";
 
 export const CALL_SF_OBJECT = "Sundial_Service_Call__c";
 export const ONE_HOUR_WINDOW_MIN = 65; // a 5-minute sweep must not miss a call that starts in exactly 60
@@ -168,7 +170,10 @@ export function createHandler(deps = {}) {
     // --- GET /notify/config -----------------------------------------------------------
     async config({ ctx }) {
       const cfg = await notifier.pushConfig();
-      return jsonResponse(200, ctx.cors, { pushConfigured: cfg.configured, publicKey: cfg.configured ? cfg.publicKey : null });
+      // `defaults`: where each switch whose start differs by person begins for THIS caller
+      // (D-074 amendment 5) — the portal shows notify_prefs[key] ?? defaults[key] and never
+      // works the rule out itself. Every other category starts ON (a missing key is ON).
+      return jsonResponse(200, ctx.cors, { pushConfigured: cfg.configured, publicKey: cfg.configured ? cfg.publicKey : null, defaults: ctx.notifyDefaults ?? {} });
     },
 
     // --- POST /notify/subscriptions ---------------------------------------------------
@@ -481,7 +486,7 @@ export function createHandler(deps = {}) {
       body = parsed.ok ? parsed.data : {};
     }
     try {
-      const ctx = { tenantId, profileId, userId: identity?.user?.id ?? null, userAgent: headers["user-agent"] ?? null, cors };
+      const ctx = { tenantId, profileId, userId: identity?.user?.id ?? null, userAgent: headers["user-agent"] ?? null, notifyDefaults: notifyDefaultsFor(identity), cors };
       return await H[route.name]({ ctx, params: route.params, body });
     } catch (err) {
       console.error(`notify ${route.name} error:`, err?.message || err);

@@ -252,7 +252,7 @@ The file format:
 **Logs:** counts, pages, bytes and ms. Never a row, a value or the URL.
 
 ## 7. R2–R4
-- **R2** — office dashboards. Built 2026-12-16 (D-094, `feat/r2-dashboards`) — §7.3. The Dashboard page that draws `GET /dashboards/me` is harmon-crm's (not built yet).
+- **R2** — office dashboards. Built 2026-12-16 (D-094, `feat/r2-dashboards`) — §7.3. The Dashboard page that draws `GET /dashboards/me` is harmon-crm's and is being built (feature inventory R12).
 - **R4** — the report assistant. Built 2026-11-10 (D-092, `feature/reports-r4`) — §7.2. The Reports page's "Describe the report you want" box, the plain-English summary and the editable chips are harmon-crm's (not built yet).
 
 ### 7.1 R3 — scheduled delivery (built 2026-11-10, D-091, `feature/reports-r3`)
@@ -346,8 +346,8 @@ At Sonnet 5.5 prices ($2 / $10 per million in / out, $0.10 cache read, $4 cache 
 | Executive / Admin / Manager (level) | Executive overview |
 | Department Service | Service |
 | Department Residential Solar | Residential |
-| Harmon: Dan King, Paige King (user) | Executive overview |
-| (nobody yet) | Sales |
+| Harmon: Dan King, Paige King, Julie King (user) | Executive overview |
+| Harmon: Ralph Romano (user) | Sales |
 
 **Periods** `mtd` (default) · `last_month` · `qtd` · `ytd` · `custom&from&to` (≤ 3 years), Arizona dates. **Comparison** per widget: `previous_period` (MTD = the same days of last month; last month = the month before; QTD = the same calendar day three months back; YTD = the same days last year; custom = the equal span before), `last_month`, `same_period_last_year`, `none`.
 
@@ -374,6 +374,8 @@ At Sonnet 5.5 prices ($2 / $10 per million in / out, $0.10 cache read, $4 cache 
 | `residential.gp_after_install`, `commercial.placeholder` | tile | placeholders |
 
 **The response:** `{ dashboard: { id, name, description, resolvedBy }, period, periods, asOf, widgets: [{ id, type, title, position, source, metricKey, period, comparison, status: "ok" | "not_available", code?, reason?, label, unit, shape, data, ms }] }`. `data` by shape — value: `{ value, compareValue, delta, deltaPct, coverage?, detail?, breakdown?, values?, note? }`; series: `{ series: [{ period, from, value }] }`; breakdown: `{ rows: [{ label, value }] }`; table: `{ columns, rows, summary, note }`; list: `{ value, rows: [{ id, name, path, … }] }`. **Not available** codes: `GATED`, `NO_SYNC`, `LOW_COVERAGE`, `NO_DENOMINATOR`, `TOO_MANY_RECORDS`, `NO_SPEND`, `NO_LINKED_CALLS`, `PLACEHOLDER`, `TIMED_OUT`, `ERROR`, `REPORT_DELETED`, `REPORT_NOT_SHARED`, `REPORT_INVALID`, `UNKNOWN_METRIC`, `WIDGET_MISCONFIGURED`.
+
+**Drill links (2026-12-16).** Every metric widget except the two placeholders carries `drill: { definition }` — the main report behind its number (`lib/dashboard-metrics.js` `DRILLS`, one builder per metric key), filtered to the widget's period with typed dates (the trend: its 12 months; Service Club / untouched: as of now), validated with the viewer's gates and stripped of what they cannot see (`drillFor`, the saved-report `stripDefinition`). The portal opens it in the Reports editor. A test runs every drill on the engine and checks the revenue, leads and sales $ drills' totals equal their figures.
 
 **Time.** Six widgets at a time, 8 s each, 25 s for the response; the log line names the six slowest engine calls (table, start, ms). `sql/2026-12-16_dashboard_indexes.sql` indexes the period columns of the customer, solar and invoice caches — a test fails when a metric filters an unindexed one.
 

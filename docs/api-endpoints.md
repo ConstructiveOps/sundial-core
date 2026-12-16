@@ -1513,7 +1513,14 @@ access-level assignment resolves, else:
       "source": "metric", "metricKey": "service.revenue",
       "period": { "key": "mtd", "from": "…", "to": "…", "label": "…" }, "comparison": { "from": "…", "to": "…", "label": "…" },
       "status": "ok", "label": "Revenue", "unit": "currency", "shape": "value",
-      "data": { "value": 12500, "compareValue": 10000, "delta": 2500, "deltaPct": 25, "detail": { "invoices": 40 } }, "ms": 98 },
+      "data": { "value": 12500, "compareValue": 10000, "delta": 2500, "deltaPct": 25, "detail": { "invoices": 40 } }, "ms": 98,
+      "drill": { "definition": {
+        "type": "invoices_payments",
+        "columns": ["invoice.name", "job.name", "customer.name", "invoice.status", "invoice.invoice_date", "invoice.total"],
+        "filters": [{ "field": "invoice.invoice_date", "op": "between", "value": ["2026-12-01", "2026-12-16"] },
+                    { "field": "invoice.status", "op": "neq", "value": "Void" }],
+        "aggregates": [{ "fn": "count" }, { "fn": "sum", "field": "invoice.total" }],
+        "sort": [{ "field": "invoice.invoice_date", "dir": "desc" }] } } },
     { "id": "…", "type": "tile", "title": "Gross margin (before discounts)", "metricKey": "service.gross_margin",
       "status": "not_available", "code": "GATED", "reason": "Cost figures are limited to Admin and Executive." }
   ]
@@ -1526,6 +1533,16 @@ place of a figure it cannot give: `status: "not_available"` with `code` (`GATED`
 `UNKNOWN_METRIC`, `WIDGET_MISCONFIGURED`) and a one-line `reason`. `data` by shape is in
 `docs/reporting-module.md` §7.3. Widgets run six at a time, 8 s each; the response is back
 inside 25 s.
+
+**`drill: { definition }`** (2026-12-16) — on every METRIC widget except the placeholders
+(`residential.gp_after_install`, `commercial.placeholder`), whether its figure is available or
+not: the main report behind the number, a definition `POST /reports/run` and the Reports editor
+accept, already filtered to the widget's period with typed dates (the 12-month trend: its 12
+months; Service Club and untouched jobs: as of now). Built for the caller's gates — a field
+they cannot see is removed, so a Manager's gross-margin drill lists the lines without their
+costs. It is the records the figure is counted from, not its arithmetic (a median, a weighted GP
+or a prorated cost is worked in the Lambda). A saved-report widget has no `drill` (the report
+is the drill).
 
 ### `GET /dashboards/marketing-spend?year=YYYY` · `PUT /dashboards/marketing-spend`
 Actions **`dashboards.spend.read`** / **`dashboards.spend.write`** (tenant scope AND Admin /

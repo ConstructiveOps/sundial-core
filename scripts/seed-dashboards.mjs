@@ -14,9 +14,9 @@
 // WHO GETS WHAT (Tim, 2026-12-16):
 //   Executive / Admin / Manager (access level) → Executive overview
 //   department Service → Service; department Residential Solar → Residential
-//   Sales → nobody yet (Tim names its users as overrides later)
-//   Harmon only: Dan King and Paige King → Executive overview (user overrides — they are
-//   Residential Solar, which would otherwise win)
+//   Sales → no level or department; Ralph Romano as a user override (Harmon)
+//   Harmon only: Dan King, Paige King and Julie King → Executive overview, Ralph Romano → Sales
+//   (user overrides — they are Residential Solar, which would otherwise win)
 // conops-demo gets the same dashboards and fallbacks, no user overrides.
 
 import { pathToFileURL } from "node:url";
@@ -30,6 +30,10 @@ export const TENANTS = Object.freeze({
     users: [
       { id: "a1O7y00000sTY0nEAG", who: "Dan King", dashboard: "Executive overview" },
       { id: "a1O7y00000sTY2PEAW", who: "Paige King", dashboard: "Executive overview" },
+      // Tim, 2026-12-16: Ralph Romano gets Sales; Julie King the overview explicitly (both are
+      // Executive / Residential Solar, so without these the department would give them Residential).
+      { id: "a1O7y00000r889yEAA", who: "Ralph Romano", dashboard: "Sales" },
+      { id: "a1O7y00000sduxhEAA", who: "Julie King", dashboard: "Executive overview" },
     ],
   },
   "conops-demo": { clientSfId: "a1W7y000008UvsHEAS", users: [] },
@@ -226,9 +230,9 @@ async function main() {
     if (only && only !== slug) continue;
     // The override users must be this tenant's (never a name, never logged beyond who the seed means).
     if (tenant.users.length) {
-      const found = must(await sb.from("sundial_user_cache").select("sf_id").eq("client_sf_id", tenant.clientSfId).in("sf_id", tenant.users.map((u) => u.id)), "users");
-      const missing = tenant.users.filter((u) => !found.some((f) => f.sf_id === u.id));
-      if (missing.length) throw new Error(`${slug}: override user(s) not in this tenant: ${missing.map((u) => u.id).join(", ")}`);
+      const found = must(await sb.from("sundial_user_cache").select("sf_id, active").eq("client_sf_id", tenant.clientSfId).in("sf_id", tenant.users.map((u) => u.id)), "users");
+      const missing = tenant.users.filter((u) => !found.some((f) => f.sf_id === u.id && f.active === true));
+      if (missing.length) throw new Error(`${slug}: override user(s) not active in this tenant: ${missing.map((u) => u.id).join(", ")}`);
     }
     const plan = planTenant(tenant, await loadTenant(sb, tenant.clientSfId));
     console.log(`\n${slug} (${tenant.clientSfId})`);

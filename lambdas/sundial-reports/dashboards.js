@@ -27,7 +27,7 @@ import { canAction, DENY } from "../../lib/access.js";
 import { jsonResponse } from "../../lib/http.js";
 import { arizonaToday, normalizeDefinition } from "../../lib/report-def.js";
 import { resolvePeriod, comparisonRange, pickAssignment, PERIOD_KEYS } from "../../lib/dashboards.js";
-import { makeEngine, metricFor, NotAvailable, TYPES_FOR_SHAPE } from "../../lib/dashboard-metrics.js";
+import { makeEngine, metricFor, NotAvailable, TYPES_FOR_SHAPE, drillFor } from "../../lib/dashboard-metrics.js";
 import { liveCatalog } from "../../lib/report-live-picklists.js";
 import { heldGates } from "./gates.js";
 import { loadVisible } from "./saved.js";
@@ -137,6 +137,12 @@ async function dashboardForMe({ supabase, identity, access, tenantId, qs, cors, 
   const me = { tenantId, profileId: identity?.authUserId };
   const out = await mapLimit(widgets ?? [], CONCURRENCY, async (w) => {
     const base = { id: w.id, type: w.type, title: w.title, position: { x: w.x, y: w.y, w: w.w, h: w.h }, source: w.source, metricKey: w.metric_key ?? null };
+    // The main report behind the number, for the Reports editor — on a metric widget whether or
+    // not its figure is available (a placeholder has none). Built for THIS viewer's gates.
+    if (w.source === "metric") {
+      const drill = drillFor(w.metric_key, widgetPeriod(w, p.period, pageAsked, now), { heldGates: held, now, options: w.options ?? {} });
+      if (drill) base.drill = drill;
+    }
     if (Date.now() >= deadline) return notAvailable(base, "TIMED_OUT", "This widget timed out; reload to try again.");
     const ws = Date.now();
     try {
@@ -171,13 +177,15 @@ async function dashboardForMe({ supabase, identity, access, tenantId, qs, cors, 
 
 const notAvailable = (base, code, reason, ms) => ({ ...base, status: "not_available", code, reason, ...(ms !== undefined ? { ms } : {}) });
 
+/** A widget's own default period applies only when the page sends none. */
+function widgetPeriod(w, period, pageAsked, now) {
+  if (pageAsked || !w.default_period) return period;
+  const r = resolvePeriod({ period: w.default_period }, now);
+  return r.ok ? r.period : period;
+}
+
 async function runWidget({ w, engine, synced, period, pageAsked, now, me, held, supabase, tenantId, deps }) {
-  // A widget's own default period applies only when the page sends none.
-  let wp = period;
-  if (!pageAsked && w.default_period) {
-    const r = resolvePeriod({ period: w.default_period }, now);
-    if (r.ok) wp = r.period;
-  }
+  const wp = widgetPeriod(w, period, pageAsked, now);
   const compare = comparisonRange(wp, w.comparison ?? undefined);
   const periodOut = { period: wp, comparison: compare };
 

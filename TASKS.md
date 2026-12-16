@@ -19,7 +19,8 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Tim: ran `sql/2026-12-16_dashboard_indexes.sql` (6 indexes); overview re-measured at 1.0–4.4 s, no timeouts — 2026-12-16
 - [x] Department resolution verified live: zz-manager set to Service → the Service dashboard (resolvedBy department), set back to blank → Executive overview — 2026-12-16
 - [ ] Update the catalog's source workbooks with the Equipment / approval-method / labor-material descriptions edited into the JSON on 12-08 / 12-11, so a plain `generate-report-catalog` stops reverting them
-- [ ] Sales dashboard: Tim names its users (user overrides in `scripts/seed-dashboards.mjs`, re-run with `--apply`)
+- [x] Sales dashboard → Ralph Romano; Executive overview → Julie King, explicitly (user overrides in `scripts/seed-dashboards.mjs`, applied) — 2026-12-16
+- [x] Drill links: `drill: { definition }` on every metric widget but the placeholders — 2026-12-16
 - [ ] Admin routes for dashboards / widgets / assignments + `reports.admin` (R2 follow-up)
 - [ ] harmon-crm: the Dashboard page on `GET /dashboards/me` (period picker, tiles with comparison + coverage, trend, bar, table, list, "not available" reasons) and the marketing-spend grid; then the feature-inventory row
 - [ ] Residential: GP a month after install (needs Acumatica actuals); labor vs budget switches on when calls are linked to solar projects

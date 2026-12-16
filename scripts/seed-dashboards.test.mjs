@@ -27,7 +27,7 @@ test("every layout is drawable: known metrics, the right widget types, inside th
   assert.equal(checkLayouts(bad).length, 4); // outside, wrong type, unknown metric, overlap
 });
 
-test("who gets what: office levels → Executive overview; Service and Residential Solar departments; nobody gets Sales; Dan and Paige on Harmon only", () => {
+test("who gets what: office levels → Executive overview; Service and Residential Solar departments; Sales by user only; the overrides on Harmon only", () => {
   assert.deepEqual(FALLBACKS.map((a) => `${a.kind}:${a.value}→${a.dashboard}`), [
     "access_level:Executive→Executive overview",
     "access_level:Admin→Executive overview",
@@ -36,7 +36,12 @@ test("who gets what: office levels → Executive overview; Service and Residenti
     "department:Residential Solar→Residential",
   ]);
   assert.ok(!FALLBACKS.some((a) => a.dashboard === "Sales"));
-  assert.deepEqual(TENANTS.harmon.users.map((u) => [u.id, u.dashboard]), [["a1O7y00000sTY0nEAG", "Executive overview"], ["a1O7y00000sTY2PEAW", "Executive overview"]]);
+  assert.deepEqual(TENANTS.harmon.users.map((u) => [u.who, u.id, u.dashboard]), [
+    ["Dan King", "a1O7y00000sTY0nEAG", "Executive overview"],
+    ["Paige King", "a1O7y00000sTY2PEAW", "Executive overview"],
+    ["Ralph Romano", "a1O7y00000r889yEAA", "Sales"],
+    ["Julie King", "a1O7y00000sduxhEAA", "Executive overview"],
+  ]);
   assert.deepEqual(TENANTS["conops-demo"].users, []);
 });
 
@@ -44,9 +49,9 @@ test("plan: an empty tenant gets everything; an applied one nothing; a moved ass
   const first = planTenant(TENANTS.harmon, EMPTY);
   assert.deepEqual(first.createDashboards, DASHBOARDS.map((d) => d.name));
   assert.deepEqual(first.replaceWidgets, DASHBOARDS.map((d) => d.name));
-  assert.equal(first.upsertAssignments.length, 7);
+  assert.equal(first.upsertAssignments.length, 9);
   const done = applied(TENANTS.harmon);
-  assert.deepEqual(planTenant(TENANTS.harmon, done), { createDashboards: [], updateDashboards: [], replaceWidgets: [], upsertAssignments: [], unchangedAssignments: 7 });
+  assert.deepEqual(planTenant(TENANTS.harmon, done), { createDashboards: [], updateDashboards: [], replaceWidgets: [], upsertAssignments: [], unchangedAssignments: 9 });
   // widget order in the database does not matter
   assert.equal(planTenant(TENANTS.harmon, { ...done, widgets: [...done.widgets].reverse() }).replaceWidgets.length, 0);
   // a widget moved by hand, an assignment pointed elsewhere, a deactivated dashboard

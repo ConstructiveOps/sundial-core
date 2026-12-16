@@ -179,6 +179,14 @@ test("widgets: in grid order; MTD vs the same days of last month; not available 
   assert.deepEqual([w.w6.period.key, w.w6.period.from, w.w6.comparison], ["ytd", "2026-01-01", null]);
   assert.equal(w.w6.data.compareValue, undefined);
   assert.equal(r.body.asOf, "2026-12-16T16:51:00Z"); // the oldest source read (serviceline)
+  // drill: the main report behind the number, filtered to the widget's period; for a Manager
+  // the margin drill has no cost columns; a placeholder has none.
+  assert.deepEqual(w.w1.drill.definition.filters[0], { field: "invoice.invoice_date", op: "between", value: ["2026-12-01", "2026-12-16"] });
+  assert.equal(w.w1.drill.definition.type, "invoices_payments");
+  assert.ok(w.w2.drill && !w.w2.drill.definition.columns.some((c) => c.includes("_cost")), "margin drill, stripped");
+  assert.equal(w.w3.drill, undefined);
+  assert.equal(w.w5.drill, undefined); // a saved-report widget: the report itself is the drill
+  assert.deepEqual(w.w6.drill.definition.filters[0].value, ["2026-01-01", "2026-12-16"]); // its own ytd
 });
 
 test("the page's period wins over a widget's default; custom; a bad period is a 400 before any read", async () => {

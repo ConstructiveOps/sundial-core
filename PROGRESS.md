@@ -1,5 +1,11 @@
 # Sundial — Progress Log
 
+## 2026-12-16 — Dashboards: drill links; Sales → Ralph Romano, overview → Julie King (D-094)
+
+- **Drill links.** Every metric widget in `GET /dashboards/me` (but the two placeholders) carries `drill: { definition }` — the main report behind its number, filtered to the widget's period with typed dates, validated with the viewer's gates and stripped of what they cannot see (`lib/dashboard-metrics.js` `DRILLS` / `drillRange` / `drillFor`). Tests run every drill on the engine (PGlite) and check that the revenue, leads and sales $ drills' totals equal their figures; the route test checks the period, the Manager's cost-free margin drill and no drill on a placeholder. Docs: `docs/api-endpoints.md`, `docs/reporting-module.md` §7 / §7.3, inventory R12 (the Dashboard page, being built in harmon-crm).
+- **Assignments (Harmon).** Looked up among active users (exactly one match each): Ralph Romano `a1O7y00000r889yEAA` (Executive, Residential Solar) → **Sales**; Julie King `a1O7y00000sduxhEAA` (Executive, Residential Solar) → **Executive overview**, explicitly. Both are user overrides in `scripts/seed-dashboards.mjs`, which now also refuses an inactive override user.
+- Full suite 2,346: all pass but the two known `scripts/demo-seed/growth.test.js` cases (TASKS).
+
 ## 2026-12-16 — Reporting R2: office dashboards (D-094, `feat/r2-dashboards`)
 
 **Asked (Tim, Harmon's dashboard list).** Permanent dashboards by department and access level with a per-user override, every widget on the report engine over the cache, office roles only, field permissions as reports apply them, "not available" with a reason instead of a zero, Harmon's four dashboards seeded with the Executive overview for Dan King and Paige King. Plan reviewed; Tim's eleven answers are D-094.

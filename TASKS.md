@@ -16,7 +16,8 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Deploy `sundial-reports` + `sundial-auth-proxy`; `wire-reports-routes.ps1 -Yes` (adds `/dashboards/me`, `/dashboards/marketing-spend`) — 2026-12-16
 - [x] `node scripts/seed-dashboards.mjs` dry run, then `--apply` (Harmon 4 dashboards / 7 assignments, conops-demo 4 / 5); a re-plan finds nothing — 2026-12-16
 - [x] `node scripts/verify-dashboards.mjs` — 34 checks pass — 2026-12-16
-- [ ] **Tim: run `sql/2026-12-16_dashboard_indexes.sql`** (date indexes; the overview took 7–22 s without them — PROGRESS 2026-12-16), then Claude re-measures
+- [x] Tim: ran `sql/2026-12-16_dashboard_indexes.sql` (6 indexes); overview re-measured at 1.0–4.4 s, no timeouts — 2026-12-16
+- [x] Department resolution verified live: zz-manager set to Service → the Service dashboard (resolvedBy department), set back to blank → Executive overview — 2026-12-16
 - [ ] Update the catalog's source workbooks with the Equipment / approval-method / labor-material descriptions edited into the JSON on 12-08 / 12-11, so a plain `generate-report-catalog` stops reverting them
 - [ ] Sales dashboard: Tim names its users (user overrides in `scripts/seed-dashboards.mjs`, re-run with `--apply`)
 - [ ] Admin routes for dashboards / widgets / assignments + `reports.admin` (R2 follow-up)
@@ -90,7 +91,7 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 **Later:**
 - [ ] **Order the groups by their totals** in a summary report (`sort` on an aggregate with `showDetails` — refused in v1 with `BAD_SORT`)
 - [x] The portal's summary view (harmon-crm `feature/summary-reports`, merged to `main` `8cad9fa` 2026-11-11); feature-inventory row R11
-- [ ] demo-seed tests (2) fail on a clean master because they compare against the local migration/demo/plan.json — fix or make them skip when the file is absent.
+- [ ] demo-seed tests (2) fail on a clean master because they compare against the local migration/demo/plan.json — fix or make them skip when the file is absent. Still failing 2026-12-16 (D-094 run, and on untouched `master`): `scripts/demo-seed/growth.test.js` "(a) at the old setting the plan is what was applied: migration/demo/plan.json, record for record" and "(c) --apply --customers 150 on a tenant seeded with 100: every existing key is skipped, exactly the new records are created".
 
 ## 2026-11-10 — Reporting R4: the report assistant (D-092, `feature/reports-r4`)
 

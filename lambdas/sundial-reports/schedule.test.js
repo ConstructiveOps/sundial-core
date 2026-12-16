@@ -454,7 +454,7 @@ test("tick: the report runs as its OWNER — their gates; a disabled schedule or
   await tick();
   const cols = lastExport().job.wire.columns.map((c) => c.column);
   assert.ok(cols.includes("unit_labor_cost"), "the Admin's cost column is in the Manager's file");
-  assert.deepEqual(lastExport().job.wire.allowedGates, ["service.costing.read"]);
+  assert.deepEqual(lastExport().job.wire.allowedGates, ["dashboards.spend.read", "service.costing.read"]);
 
   const off = await saveReport("Admin");
   await call(`/reports/${off}/schedule`, { method: "PUT", body: DAILY([{ userId: USERS.Admin.id }], { enabled: false }) });

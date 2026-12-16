@@ -24,11 +24,30 @@ import path from "node:path";
 import { getRawDescribe, getQueryableFields } from "../lib/sf-describe.js";
 import { planTable } from "../lib/report-columns.js";
 import {
-  buildCatalogObject, renderCatalogSql, renderCatalogJson, renderCatalogIndex, CATALOG_SQL_FILE,
+  buildCatalogObject, renderCatalogSql, renderCatalogJson, renderCatalogIndex, CATALOG_SQL_FILE, localCatalogObjects,
 } from "../lib/report-catalog-build.js";
+import { OPENAPI_FORMAT } from "../lib/report-columns.js";
 import { ROOT, OBJECTS, readSheet, loadCacheSpec, sourceOf } from "./lib/report-sources.mjs";
 
 const CHECK = process.argv.includes("--check");
+// --include-planned (D-094): treat the columns R0's generator would ADD (its SQL not run yet)
+// as live, with the type it would give them, so the catalog seed can be run in the SAME SQL
+// session as the column file. Never use it unless that column file is run first, in order.
+// It names that file, and only the columns the file adds (per table) are taken — never a
+// column R0 refused (a formula the sync cannot keep fresh is "planned" here but not there).
+const PLANNED_ARG = process.argv.includes("--include-planned") ? process.argv[process.argv.indexOf("--include-planned") + 1] : null;
+const PLANNED = new Map(); // table → Set(column)
+if (process.argv.includes("--include-planned")) {
+  if (!PLANNED_ARG || !fs.existsSync(path.resolve(ROOT, PLANNED_ARG))) {
+    console.error("--include-planned needs the column SQL file it assumes has run (e.g. sql/2026-12-16_dashboard_cache_columns.sql).");
+    process.exit(2);
+  }
+  for (const m of fs.readFileSync(path.resolve(ROOT, PLANNED_ARG), "utf8").matchAll(/^alter table public\.(\w+) add column if not exists (\w+) /gm)) {
+    if (!PLANNED.has(m[1])) PLANNED.set(m[1], new Set());
+    PLANNED.get(m[1]).add(m[2]);
+  }
+}
+const INCLUDE_PLANNED = PLANNED.size > 0;
 const OUT_DIR = path.join(ROOT, "lib", "report-catalog");
 
 const columnsOf = await loadCacheSpec();
@@ -37,12 +56,21 @@ for (const spec of OBJECTS) {
   const meta = await getRawDescribe(spec.sfObject);
   const { fields: queryable } = await getQueryableFields(spec.sfObject);
   const queryableNames = new Set(queryable.map((f) => f.name.toLowerCase()));
-  const liveColumns = columnsOf(spec.cacheTable);
+  const liveColumns = new Map(columnsOf(spec.cacheTable));
   const workbookRows = spec.workbook ? await readSheet(spec) : null;
-  const plan = planTable({
+  let plan = planTable({
     objectKey: spec.key, sfObject: spec.sfObject, cacheTable: spec.cacheTable, source: sourceOf(spec),
-    workbookRows, describeFields: meta.fields || [], queryableNames, existingColumns: liveColumns,
+    workbookRows, describeFields: meta.fields || [], queryableNames, extraFields: spec.extraFields ?? [], existingColumns: liveColumns,
   });
+  const planned = INCLUDE_PLANNED ? plan.add.filter((a) => PLANNED.get(spec.cacheTable)?.has(a.column)) : [];
+  if (!plan.tableMissing && planned.length) {
+    for (const a of planned) liveColumns.set(a.column, OPENAPI_FORMAT[a.pgType]);
+    plan = planTable({
+      objectKey: spec.key, sfObject: spec.sfObject, cacheTable: spec.cacheTable, source: sourceOf(spec),
+      workbookRows, describeFields: meta.fields || [], queryableNames, extraFields: spec.extraFields ?? [], existingColumns: liveColumns,
+    });
+    console.log(`${spec.key.padEnd(15)} + planned: ${[...liveColumns.keys()].filter((c) => !columnsOf(spec.cacheTable).has(c)).join(", ")}`);
+  }
   if (plan.tableMissing) {
     console.log(`${spec.key.padEnd(15)} NO CACHE TABLE — skipped`);
     continue;
@@ -52,6 +80,12 @@ for (const spec of OBJECTS) {
   const gated = catalog.fields.filter((f) => f.gate).length;
   const reportable = catalog.fields.filter((f) => f.reportable).length;
   console.log(`${spec.key.padEnd(15)} columns ${String(catalog.fields.length).padStart(3)}  reportable ${String(reportable).padStart(3)}  gated ${gated}`);
+}
+
+// The local objects (D-094): declared in lib/report-catalog-build.js, not read from Salesforce.
+for (const local of localCatalogObjects()) {
+  catalogs.push(local);
+  console.log(`${local.objectKey.padEnd(15)} columns ${String(local.fields.length).padStart(3)}  (local table ${local.table})`);
 }
 
 const outputs = [

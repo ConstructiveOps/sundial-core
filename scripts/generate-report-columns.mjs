@@ -71,7 +71,7 @@ for (const spec of OBJECTS) {
 
   const plan = planTable({
     objectKey: spec.key, sfObject: spec.sfObject, cacheTable: spec.cacheTable, source,
-    workbookRows, describeFields: meta.fields || [], queryableNames, existingColumns,
+    workbookRows, describeFields: meta.fields || [], queryableNames, extraFields: spec.extraFields ?? [], existingColumns,
     freshnessProblem: (f) => unfresh.get(f.name) ?? null,
   });
   // How long the sync's incremental SOQL becomes once the columns exist. sfQuery sends it

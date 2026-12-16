@@ -419,6 +419,19 @@
       "longText": false
     },
     {
+      "column": "lastmodifieddate",
+      "sfField": "LastModifiedDate",
+      "label": "Last Modified Date",
+      "section": "",
+      "type": "datetime",
+      "format": null,
+      "pgType": "timestamp with time zone",
+      "description": "",
+      "gate": null,
+      "reportable": true,
+      "longText": false
+    },
+    {
       "column": "hcp_id",
       "sfField": "HCP_Id__c",
       "label": "HCP Id",

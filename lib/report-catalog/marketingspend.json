@@ -1,0 +1,59 @@
+{
+  "objectKey": "marketingspend",
+  "sfObject": null,
+  "table": "sundial_marketing_spend",
+  "fields": [
+    {
+      "column": "month",
+      "sfField": null,
+      "label": "Month",
+      "section": "",
+      "type": "date",
+      "format": null,
+      "pgType": "date",
+      "description": "The month the money was spent (its first day).",
+      "gate": null,
+      "reportable": true,
+      "longText": false
+    },
+    {
+      "column": "lead_source",
+      "sfField": null,
+      "label": "Lead Source",
+      "section": "",
+      "type": "text",
+      "format": null,
+      "pgType": "text",
+      "description": "The Lead Source the spend bought, exactly as on the customer (Lead_Source__c).",
+      "gate": null,
+      "reportable": true,
+      "longText": false
+    },
+    {
+      "column": "amount",
+      "sfField": null,
+      "label": "Amount Spent",
+      "section": "",
+      "type": "number",
+      "format": "currency",
+      "pgType": "numeric",
+      "description": "What was spent on that lead source that month (entered by an Admin / Executive).",
+      "gate": "dashboards.spend.read",
+      "reportable": true,
+      "longText": false
+    },
+    {
+      "column": "sf_id",
+      "sfField": null,
+      "label": "Record ID",
+      "section": "",
+      "type": "text",
+      "format": null,
+      "pgType": "text",
+      "description": "The row id (join key).",
+      "gate": null,
+      "reportable": false,
+      "longText": false
+    }
+  ]
+}

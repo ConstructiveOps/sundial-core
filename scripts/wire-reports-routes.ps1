@@ -16,6 +16,8 @@
       POST   /reports/{id}/send-now                                 (R3, D-091)
       POST   /reports/assist         the report assistant            (R4, D-092)
       GET    /public/reports/download/{token}   NO LOGIN — a delivered report's 7-day link (R3)
+      GET    /dashboards/me                   the caller's dashboard + every widget's data (R2, D-094)
+      GET / PUT /dashboards/marketing-spend   the month x lead-source spend grid      (R2, D-094)
     plus OPTIONS (204, CORS) on every resource. AWS_PROXY, authorization NONE at the gateway —
     the Supabase JWT is checked IN the Lambda (reports.read: Executive / Admin / Manager); the
     one public route is checked by its token (hashed, per-link limit) in deliver.js.
@@ -126,6 +128,11 @@ $pubDownload = Ensure-Resource $pubReports "download"
 # GET only: a link followed from an email, never called by a browser script (no OPTIONS needed).
 Wire-Method (Ensure-Resource $pubDownload "{token}") "GET"
 
+Write-Host "==> R2 (D-094): /dashboards/me : GET ; /dashboards/marketing-spend : GET, PUT (dashboards.read / dashboards.spend.*, checked in the Lambda)" -ForegroundColor Cyan
+$dashboards = Ensure-Resource $root "dashboards"
+Wire-All (Ensure-Resource $dashboards "me") @("GET")
+Wire-All (Ensure-Resource $dashboards "marketing-spend") @("GET", "PUT")
+
 Write-Host "==> Lambda invoke permission (apigateway)" -ForegroundColor Cyan
 # /reports/* covers every sub-path; /reports itself (GET / POST the list) needs its own ARN.
 aws lambda add-permission --function-name $Fn --region $Region `
@@ -137,6 +144,9 @@ aws lambda add-permission --function-name $Fn --region $Region `
 aws lambda add-permission --function-name $Fn --region $Region `
     --statement-id "apigw-public-reports" --action "lambda:InvokeFunction" `
     --principal apigateway.amazonaws.com --source-arn "arn:aws:execute-api:${Region}:${AcctId}:${ApiId}/*/GET/public/reports/download/*" --output json 2>$null | Out-Null
+aws lambda add-permission --function-name $Fn --region $Region `
+    --statement-id "apigw-dashboards" --action "lambda:InvokeFunction" `
+    --principal apigateway.amazonaws.com --source-arn "arn:aws:execute-api:${Region}:${AcctId}:${ApiId}/*/*/dashboards/*" --output json 2>$null | Out-Null
 Write-Host "  (an 'already exists' error here is harmless - permission is in place)" -ForegroundColor DarkGray
 
 Write-Host "==> Lambda: timeout 300 s, memory 1024 MB (the CSV worker)" -ForegroundColor Cyan
@@ -173,6 +183,6 @@ if (-not $Yes) {
 }
 Write-Host "==> create-deployment -> $Stage" -ForegroundColor Cyan
 aws apigateway create-deployment --rest-api-id $ApiId --region $Region --stage-name $Stage `
-    --description "Report engine routes (R1b + D-089 am. 1 + R3 schedules D-091 + R4 assist D-092) -> $Fn" --output json | Out-Null
+    --description "Report engine routes (R1b + D-089 am. 1 + R3 schedules D-091 + R4 assist D-092 + R2 dashboards D-094) -> $Fn" --output json | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "create-deployment failed" }
 Write-Host "SUCCESS. Next (R3): .\scripts\wire-reports-schedule.ps1, then node scripts/verify-report-schedule.mjs" -ForegroundColor Green

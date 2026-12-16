@@ -354,13 +354,13 @@ test("run: a bad definition is a 400 that never reaches the database", async () 
 });
 
 test("run: the gates the caller holds ride on the wire", async () => {
-  assert.deepEqual(CATALOG_GATES, ["service.costing.read"]);
+  assert.deepEqual(CATALOG_GATES, ["dashboards.spend.read", "service.costing.read"]);
   reset("Manager");
   await call("/reports/run", { method: "POST", body: GROUPED });
   assert.deepEqual(ctx.rpcCalls[0].args.p_def.allowedGates, []);
   reset("Admin");
   await call("/reports/run", { method: "POST", body: GROUPED });
-  assert.deepEqual(ctx.rpcCalls[0].args.p_def.allowedGates, ["service.costing.read"]);
+  assert.deepEqual(ctx.rpcCalls[0].args.p_def.allowedGates, ["dashboards.spend.read", "service.costing.read"]);
   // a Manager's cost column is stripped and named
   reset("Manager");
   const r = await call("/reports/run", { method: "POST", body: { type: "estimate_lines", columns: ["line.name", "line.unit_labor_cost"] } });
@@ -380,10 +380,10 @@ test("run: a function RAISE is REPORT_CATALOG_MISMATCH; another rpc error a plai
   assert.deepEqual(r2.body, { error: "server_error" });
 });
 
-test("types: all ten, no table names", async () => {
+test("types: all twelve, no table names", async () => {
   reset("Manager");
   const r = await call("/reports/types");
-  assert.equal(r.body.types.length, 10);
+  assert.equal(r.body.types.length, 12);
   assert.ok(r.body.types.some((t) => t.key === "solar"));
   assert.doesNotMatch(r.raw.body, /_cache/);
 });
@@ -807,6 +807,9 @@ test("types: each alias says which page its record opens — recordPath, linkVia
     invoice: ["serviceinvoice", null, "job"],
     payments: ["servicepayment", null, null], // a rollup has no record
     assignee: ["user", null, null],
+    calls: ["servicecall", null, null],
+    invoices_all: ["serviceinvoice", null, null],
+    comments: ["jobcomment", null, null],
   });
   assert.deepEqual(link("payments").payment, ["servicepayment", null, "job"]);
   assert.deepEqual(link("service_calls").call, ["servicecall", null, "job"]);

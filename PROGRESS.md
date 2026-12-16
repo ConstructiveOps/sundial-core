@@ -1,5 +1,25 @@
 # Sundial — Progress Log
 
+## 2026-12-16 — Reporting R2: office dashboards (D-094, `feat/r2-dashboards`)
+
+**Asked (Tim, Harmon's dashboard list).** Permanent dashboards by department and access level with a per-user override, every widget on the report engine over the cache, office roles only, field permissions as reports apply them, "not available" with a reason instead of a zero, Harmon's four dashboards seeded with the Executive overview for Dan King and Paige King. Plan reviewed; Tim's eleven answers are D-094.
+
+**Built.**
+- **Cache + catalog.** `LastModifiedDate` on the job, call, estimate and invoice caches (`sql/2026-12-16_dashboard_cache_columns.sql`; the R0 generator gained `extraFields`, the catalog generator `--include-planned <sql>`). Two local catalog objects, `marketingspend` (amount gated `dashboards.spend.read`) and `jobcomment` (the view `sundial_job_comment_activity` — job id + time, never the text). Catalog seed 1,364 rows.
+- **Tables** (`sql/2026-12-16_dashboards.sql`): dashboards, assignments (user / department / access level), widgets, marketing spend + `sundial_marketing_spend_put`; composite tenant FKs; RLS on, service role only. PGlite test runs the file twice.
+- **Report types:** `memberships`, `marketing_spend`; `service_jobs` rollups `calls`, `invoices_all`, `comments`; `service_calls` + `estimate_lines` reach the job's newest non-Void invoice; `service_calls.solar`. Assistant descriptions + glossary (the funnel definitions, Service Club, spend, "last touched").
+- **`lib/dashboards.js`** (resolution, periods, comparisons), **`lib/dashboard-metrics.js`** (20 metrics, every one a report definition with the viewer's gates), **`sundial-reports/dashboards.js`** (`GET /dashboards/me`, `GET` / `PUT /dashboards/marketing-spend`). `lib/access.js`: `dashboards.read`, `dashboards.spend.read` / `.write`.
+- **Seed:** `scripts/seed-dashboards.mjs` — Executive overview (13 widgets), Service (8), Sales (7), Residential (4) for Harmon and conops-demo; levels Executive / Admin / Manager → Executive overview, Service → Service, Residential Solar → Residential, Sales unassigned, Dan + Paige overrides (Harmon only). Dry run, then `--apply`; a re-plan finds nothing to change.
+- **Tests:** 51 new (periods / resolution, the 20 metrics + the index coverage on the real engine in PGlite, the routes, the SQL, the seed, access, the new joins). Full suite 2,344: all pass except the two `scripts/demo-seed/growth.test.js` cases, which fail on untouched `master` too (date-dependent; not this change).
+
+**Deployed.** `sundial-reports`, `sundial-auth-proxy`; `wire-reports-routes.ps1 -Yes` added `/dashboards/me` and `/dashboards/marketing-spend`.
+
+**Verified live** (`node scripts/verify-dashboards.mjs`, ZZ users only): **34 checks, all pass** — office 200 / rep, Sales Dealer, tech 403; spend Admin / Executive only; the three office users resolve by access level, a user override wins; the Manager's margin and CPL are `GATED`, the Executive's never; last month / QTD / YTD / custom, a backwards custom 400; Service revenue equals a `/reports/run` of the same definition; the spend grid round trip in 2001 (written, unchanged on repeat, emptied).
+
+**Executive overview timing (zz-exec, MTD, live cache).** Without date indexes: **7–22 s** a call (five runs: 6.3, 11.8, 21.3, 11.6, 22.3 s; then 9.8, 9.6, 2.6 s), with widgets timing out at 8 s. The Service dashboard took ~1 s. The same 27 engine calls run from a workstation took 0.5 s at six at a time — inside the Lambda the customer reads took 3.6–5.9 s each in the database (`sundial_report_run` mean 1.0 s, max 17.8 s, pg_stat_statements): full scans of the 39,742-row customer cache, six at once. Fix: `sql/2026-12-16_dashboard_indexes.sql` (six `(client_sf_id, date)` indexes) — **to be run by Tim, then re-measured here.**
+
+**What the live data says (2026-12-16).** Gross margin is not available (95% of December's line revenue has no cost). Labor vs budget is not available (0 calls linked to a solar project). Appointment → sale shows coverage "4 of 7 appointments marked Ran or Completed". CPL / CPA are not available until spend is entered. GP % coverage 15 of 15 December contracts.
+
 ## 2026-12-15 — Paige King's two Service asks: the card link to the payer (D-072 am. 22) and a switchable intake bell (D-074 am. 5)
 
 **Asked (Harmon, Paige King, 2026-12-11).** (1) Text the card-on-file link to the Bill To party, choosing from the numbers on file or typing one. (2) A separate, switchable bell for new Service intakes.

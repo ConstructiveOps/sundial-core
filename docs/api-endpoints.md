@@ -1000,7 +1000,7 @@ Quick reference of which Lambda handles which routes:
 | `sundial-sf-query` | GET /sf/{object}, GET /sf/{object}/{id} |
 | `sundial-sf-update` | PATCH /sf/{object}/{id}, DELETE /sf/{object}/{id} |
 | `sundial-dealer` | GET /dealer/customers, GET /dealer/customers/{id} — the dealer shell (dealer module step 3; action `dealer.read`) |
-| `sundial-reports` | POST /reports/run, GET /reports/types, GET /reports/catalog — the report engine (D-088, R1a; action `reports.read`); GET /reports/values — a text field's distinct values (D-089 am. 1); POST /reports/csv, GET /reports/csv/{exportId}; GET/POST /reports, GET/PATCH/DELETE /reports/{id}, GET /reports/{id}/run, GET /reports/{id}/csv — CSV export + saved reports (D-089, R1b; `reports.write` / `reports.share`, both every tenant level). 1,024 MB / 300 s (the CSV worker self-invokes); GET /reports/recipients, GET/PUT/DELETE /reports/{id}/schedule, POST /reports/{id}/send-now, GET /public/reports/download/{token} (no login) — scheduled delivery (D-091, R3; `reports.schedule.external` for outside addresses); `{ task: "tick" }` from EventBridge `sundial-reports-tick` (also deletes report-assistant logs past 90 days); POST /reports/assist — the report assistant (D-092, R4; `reports.ai`, a per-tenant / per-user budget) |
+| `sundial-reports` | POST /reports/run, GET /reports/types, GET /reports/catalog — the report engine (D-088, R1a; action `reports.read`); GET /reports/values — a text field's distinct values (D-089 am. 1); POST /reports/csv, GET /reports/csv/{exportId}; GET/POST /reports, GET/PATCH/DELETE /reports/{id}, GET /reports/{id}/run, GET /reports/{id}/csv — CSV export + saved reports (D-089, R1b; `reports.write` / `reports.share`, both every tenant level). 1,024 MB / 300 s (the CSV worker self-invokes); GET /reports/recipients, GET/PUT/DELETE /reports/{id}/schedule, POST /reports/{id}/send-now, GET /public/reports/download/{token} (no login) — scheduled delivery (D-091, R3; `reports.schedule.external` for outside addresses); `{ task: "tick" }` from EventBridge `sundial-reports-tick` (also deletes report-assistant logs past 90 days); POST /reports/assist — the report assistant (D-092, R4; `reports.ai`, a per-tenant / per-user budget); GET /dashboards/me, GET/PUT /dashboards/marketing-spend — the office dashboards (D-094, R2; `dashboards.read`, `dashboards.spend.*`) |
 | `sundial-list-files` | GET /files/by-record/{recordId}, POST /projects/{customerId}/files/copy-to-solar |
 | `sundial-upload-file` | POST /files/by-record/{recordId}/upload |
 | `sundial-list-related-files` | GET /files/by-record/{recordId}/related |
@@ -1486,6 +1486,52 @@ Errors:
 
 
 ---
+
+## Dashboards (R2, D-094, 2026-12-16) — `sundial-reports`
+
+The office dashboards. Every figure is a report-engine run over the Supabase cache with the
+CALLER's gates (`lib/dashboard-metrics.js`); Salesforce is never queried for data. Design:
+`docs/reporting-module.md` §7.3. Same identity and tenant as the report routes; NOT behind
+`reports.read` — each route checks its own action, and a refused caller is
+`403 { error: "forbidden", code: "MODULE_FORBIDDEN" }` before anything is read.
+
+### `GET /dashboards/me?period=mtd|last_month|qtd|ytd|custom&from=YYYY-MM-DD&to=YYYY-MM-DD`
+Action **`dashboards.read`** (tenant scope: Executive / Admin / Manager). `period` defaults to
+`mtd`; `from` / `to` only with `custom` (from ≤ to, ≤ 1,096 days) — anything else is
+`400 { error: "invalid_request", code: "BAD_PERIOD", field, message }`.
+
+→ `200 { dashboard: null, reason: "NO_DASHBOARD_ASSIGNED", period }` when no user / department /
+access-level assignment resolves, else:
+```json
+{
+  "dashboard": { "id": "…", "name": "Executive overview", "description": "…", "resolvedBy": "user" },
+  "period": { "key": "mtd", "from": "2026-12-01", "to": "2026-12-16", "label": "Dec 1–16, 2026" },
+  "periods": ["mtd", "last_month", "qtd", "ytd", "custom"],
+  "asOf": "2026-12-16T16:50:00Z",
+  "widgets": [
+    { "id": "…", "type": "tile", "title": "Service revenue", "position": { "x": 0, "y": 0, "w": 2, "h": 2 },
+      "source": "metric", "metricKey": "service.revenue",
+      "period": { "key": "mtd", "from": "…", "to": "…", "label": "…" }, "comparison": { "from": "…", "to": "…", "label": "…" },
+      "status": "ok", "label": "Revenue", "unit": "currency", "shape": "value",
+      "data": { "value": 12500, "compareValue": 10000, "delta": 2500, "deltaPct": 25, "detail": { "invoices": 40 } }, "ms": 98 },
+    { "id": "…", "type": "tile", "title": "Gross margin (before discounts)", "metricKey": "service.gross_margin",
+      "status": "not_available", "code": "GATED", "reason": "Cost figures are limited to Admin and Executive." }
+  ]
+}
+```
+`asOf` = the oldest newest-ok sync of the objects the widgets read. A widget is never a 0 in
+place of a figure it cannot give: `status: "not_available"` with `code` (`GATED`, `NO_SYNC`,
+`LOW_COVERAGE`, `NO_DENOMINATOR`, `TOO_MANY_RECORDS`, `NO_SPEND`, `NO_LINKED_CALLS`,
+`PLACEHOLDER`, `TIMED_OUT`, `ERROR`, `REPORT_DELETED`, `REPORT_NOT_SHARED`, `REPORT_INVALID`,
+`UNKNOWN_METRIC`, `WIDGET_MISCONFIGURED`) and a one-line `reason`. `data` by shape is in
+`docs/reporting-module.md` §7.3. Widgets run six at a time, 8 s each; the response is back
+inside 25 s.
+
+### `GET /dashboards/marketing-spend?year=YYYY` · `PUT /dashboards/marketing-spend`
+Actions **`dashboards.spend.read`** / **`dashboards.spend.write`** (tenant scope AND Admin /
+Executive — a Manager is 403).
+- `GET` → `200 { year, leadSources: [live Lead_Source__c values], rows: [{ month: "YYYY-MM", leadSource, amount, notes, updatedAt }] }` (year defaults to this year).
+- `PUT { year, rows: [{ month: "YYYY-MM" | "YYYY-MM-01", leadSource, amount, notes? }] }` REPLACES that year's grid (a row it no longer names is deleted) through `sundial_marketing_spend_put` → `200 { year, rows, upserted, deleted }` (unchanged rows are not rewritten). 400 codes: `BAD_YEAR`, `BAD_ROWS` (≤ 2,400), `BAD_ROW`, `BAD_MONTH` (a month of that year), `UNKNOWN_LEAD_SOURCE` (a live picklist value, or one the year already holds), `BAD_AMOUNT` (0 ≤ amount < 10^10), `BAD_NOTES` (≤ 500), `DUPLICATE_ROW`. Nothing is written on any 400.
 
 ## Service module — estimates, jobs, price book (D-072) — `sundial-service-estimate`
 

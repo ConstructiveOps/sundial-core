@@ -303,6 +303,14 @@ every tenant. Know the consequences:
   cache writes. Ends with a check: one row per table, `ok` true. **A column added to
   `SEARCH_FIELDS` for these tables = a line in the file + a re-run**
   (`sql/2026-12-03_search_speed.test.js` fails until the file matches).
+- **Office dashboards (D-094).** The tables, the spend function, the job-comment view
+  (`sql/2026-12-16_dashboards.sql`), the four `lastmodifieddate` cache columns
+  (`sql/2026-12-16_dashboard_cache_columns.sql`) and the date indexes
+  (`sql/2026-12-16_dashboard_indexes.sql`) are shared — run once per Supabase project, a fresh
+  one after its cache tables exist. **Per tenant:** add it to `TENANTS` in
+  `scripts/seed-dashboards.mjs` (its `client_sf_id`, any user overrides), then
+  `node scripts/seed-dashboards.mjs --tenant <slug>` (dry run) and again with `--apply`. Without
+  it every office user of that tenant gets the empty state (`NO_DASHBOARD_ASSIGNED`).
 
 ### 7. The portal fork (half a day to two days)
 

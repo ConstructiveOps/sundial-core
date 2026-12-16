@@ -4,6 +4,25 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-16 — Reporting R2: office dashboards (D-094, `feat/r2-dashboards`)
+
+- [x] Cache: `LastModifiedDate` on job / call / estimate / invoice (`sql/2026-12-16_dashboard_cache_columns.sql`, in `APPLIED_SQL_FILES`); generators take `extraFields` and `--include-planned` — 2026-12-16
+- [x] `sql/2026-12-16_dashboards.sql` (dashboards, assignments, widgets, marketing spend + its put function, the job-comment view) + PGlite test — 2026-12-16
+- [x] Catalog: local objects `marketingspend` (amount gated `dashboards.spend.read`) and `jobcomment`; 1,364 rows — 2026-12-16
+- [x] Report types: `memberships`, `marketing_spend`; `service_jobs` rollups `calls` / `invoices_all` / `comments`; `service_calls` + `estimate_lines` reach the job's invoice; `service_calls.solar` — 2026-12-16
+- [x] `lib/access.js`: `dashboards.read` (tenant), `dashboards.spend.read` / `.write` (Admin / Executive) — 2026-12-16
+- [x] `lib/dashboards.js` (resolution, periods, comparisons), `lib/dashboard-metrics.js` (20 metrics), `sundial-reports/dashboards.js` (the three routes); glossary: the funnel definitions — 2026-12-16
+- [x] Tim: SQL — cache columns, dashboards, catalog seed; the four full resyncs — 2026-12-16
+- [x] Deploy `sundial-reports` + `sundial-auth-proxy`; `wire-reports-routes.ps1 -Yes` (adds `/dashboards/me`, `/dashboards/marketing-spend`) — 2026-12-16
+- [x] `node scripts/seed-dashboards.mjs` dry run, then `--apply` (Harmon 4 dashboards / 7 assignments, conops-demo 4 / 5); a re-plan finds nothing — 2026-12-16
+- [x] `node scripts/verify-dashboards.mjs` — 34 checks pass — 2026-12-16
+- [ ] **Tim: run `sql/2026-12-16_dashboard_indexes.sql`** (date indexes; the overview took 7–22 s without them — PROGRESS 2026-12-16), then Claude re-measures
+- [ ] Update the catalog's source workbooks with the Equipment / approval-method / labor-material descriptions edited into the JSON on 12-08 / 12-11, so a plain `generate-report-catalog` stops reverting them
+- [ ] Sales dashboard: Tim names its users (user overrides in `scripts/seed-dashboards.mjs`, re-run with `--apply`)
+- [ ] Admin routes for dashboards / widgets / assignments + `reports.admin` (R2 follow-up)
+- [ ] harmon-crm: the Dashboard page on `GET /dashboards/me` (period picker, tiles with comparison + coverage, trend, bar, table, list, "not available" reasons) and the marketing-spend grid; then the feature-inventory row
+- [ ] Residential: GP a month after install (needs Acumatica actuals); labor vs budget switches on when calls are linked to solar projects
+
 ## 2026-12-15 — Paige King: card link to the payer + switchable intake bell (D-072 am. 22, D-074 am. 5)
 
 - [x] Textable-number check in `lib/twilio.js`, used by send-to (estimate / invoice / photo report), sms-send and the card link — 2026-12-15
@@ -123,7 +142,7 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] `.\scripts\wire-reports-schedule.ps1` — rule `sundial-reports-tick` `cron(0/15 * * * ? *)` **ENABLED** (2026-11-10)
 - [x] `node scripts/verify-report-schedule.mjs` — **38 checks, all passed** (2026-11-10) → merged `feature/reports-r3` into `master` (`--no-ff`), pushed
 - [ ] harmon-crm: a Schedule panel on the report editor (picker from `GET /reports/recipients`, outside addresses only when `canAddExternal`), "Send to me" / "Send now", the schedule column on the Reports list, the period choice on a date group; then a feature-inventory row (R8: scheduled delivery — sundial-core dependency: the routes above, rule `sundial-reports-tick`, SQL `2026-11-10_report_schedules.sql`; new-client step: none, shared)
-- [ ] R2 dashboards (deferred)
+- [x] R2 dashboards — built 2026-12-16 (D-094), see the 2026-12-16 section
 
 ## 2026-11-09 — Reports: record links + distinct values for filters (D-089 amendment 1)
 

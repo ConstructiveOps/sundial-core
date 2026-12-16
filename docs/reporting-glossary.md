@@ -80,6 +80,31 @@
   Resolved, Closed; "open service request" = `not_in` [Resolved, Closed] and `not_blank`.
 - **Archived customers**: `customer.archived` `eq` true; "not archived" = `eq` false.
 
+## The sales funnel (D-094 — the same words the dashboards use)
+
+- **Leads in <period>** = customers with `customer.lead_date` in that period (count). By channel =
+  grouped by `customer.lead_source`; a blank lead source is "Not recorded".
+- **Lead to appointment %** is a FLOW rate, not a cohort: customers with
+  `customer.appointment_set_date` in the period ÷ customers with `customer.lead_date` in the
+  period. The appointments need not come from the same leads, so it can exceed 100%.
+- **Appointment to sale %**: the denominator is customers with `customer.appointment_datetime` in
+  the period AND (`customer.appointment_ran` ticked OR `customer.appointment_status` = Completed);
+  the numerator is those of them with `customer.sold_date` set. **"Sale" in the funnel is the
+  Customer's Sold Date** (`customer.sold_date`), not the solar contract.
+- **Sales $** stays on the solar project: sum of `solar.contract_amount` by `solar.contract_date`.
+- A report cannot express "Ran ticked OR status Completed" (filters are ANDed): build it as two
+  reports, or ask which one they mean.
+
+## Service Club and marketing spend (report types `memberships`, `marketing_spend`)
+
+- **Active members** = `membership.status` `eq` Active (right now; there is no history of past
+  statuses). **New members in <period>** = `membership.started_at` in it. **Cancelled in
+  <period>** = `membership.cancelled_at` in it.
+- **Marketing spend** is entered by an Admin / Executive per month and lead source
+  (`spend.month` is the first of the month); `spend.amount` is visible to Admin / Executive only.
+  **Cost per lead** = spend ÷ leads; **cost per acquisition** = spend ÷ solar contracts signed
+  (`solar.contract_date`). The dashboards prorate a month's spend by day for a partial month.
+
 ## Service jobs (report type `service_jobs`)
 
 - **Open job** = `job.status` `not_in` [Paid, Closed] AND `job.archived` `eq` false.
@@ -96,6 +121,10 @@
   `customers` type: Service customers by `customer.lead_source`, filtered on
   `customer.created_date`. A blank lead source is grouped as "Not recorded".
 - **Job payment status** (`job.payment_status`): None, Deposit Paid, Partially Paid, Paid, Refunded.
+- **Last touched** (D-094) = the latest of `job.lastmodifieddate`, `estimate.lastmodifieddate`,
+  `calls.last_call_modified`, `invoices_all.last_invoice_modified` and `comments.last_comment_at`.
+  A report can show each of them but not their latest; the dashboard's "jobs untouched for two
+  weeks" computes it (open there = `job.status` `not_in` [Invoiced, Paid, Closed], not archived).
 
 ## Invoices and payments (report types `invoices_payments`, `payments`)
 

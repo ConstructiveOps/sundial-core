@@ -356,12 +356,23 @@ await rb("sundial_service_call_cache", { sf_id: "RSC1", name: "SC-1", sundial_se
 await rb("sundial_service_call_cache", { sf_id: "RSC2", name: "SC-2", visit_type: "Event", tech_sf_id: "RU2", status: "Scheduled" }); // an event: no job
 await rb("sundial_price_book_item_cache", { sf_id: "RPB1", name: "Panel", item_code: "PNL" });
 await rb("sundial_service_line_cache", { sf_id: "RL1", name: "Panel x2", estimate_sf_id: "RE1", price_book_item_sf_id: "RPB1", quantity: 2, unit_price: 100, line_total: 200 });
+// D-094 (dashboards): a call on a solar project, the touch stamps, job comments, the Service
+// Club and marketing spend.
+await db.query(`update public.sundial_service_call_cache set sundial_solar_sf_id = 'RS2', lastmodifieddate = '2026-10-20T12:00:00Z' where sf_id = 'RSC1'`);
+await db.query(`update public.sundial_service_invoice_cache set lastmodifieddate = created_date where client_sf_id = '${RB}'`);
+await rb("sundial_job_comment_activity", { sf_id: "RCM1", job_sf_id: "RJ1", created_at: "2026-11-01T12:00:00Z" });
+await rb("sundial_job_comment_activity", { sf_id: "RCM2", job_sf_id: "RJ1", created_at: "2026-11-05T12:00:00Z" });
+await insert("sundial_job_comment_activity", { sf_id: "RCMX", client_sf_id: OTHER, job_sf_id: "RJ1", created_at: "2026-12-01T12:00:00Z" });
+await rb("sundial_service_plan_cache", { sf_id: "RSP1", name: "Gold Club" });
+await rb("sundial_membership_cache", { sf_id: "RM1", name: "MEM-1", sundial_customer_sf_id: "RC1", service_plan_sf_id: "RSP1", status: "Active", started_at: "2026-10-01T12:00:00Z" });
+await rb("sundial_marketing_spend", { sf_id: "RMS1", month: "2026-10-01", lead_source: "Google", amount: 1200 });
 
 const rbRun = (def, opts = {}) => run(def, { tenant: RB, ...opts });
+const ALL_GATES = ["service.costing.read", "dashboards.spend.read"];
 
 test("R1b: every report type runs with its default columns on seeded rows", async () => {
   for (const t of Object.values(REPORT_TYPES)) {
-    const r = await rbRun({ type: t.key });
+    const r = await rbRun({ type: t.key }, { heldGates: ALL_GATES });
     assert.ok(r.rows.length > 0, `${t.key}: no rows`);
     assert.equal(r.rows[0].length, t.defaultColumns.length, t.key);
     assert.equal(r.truncated, false);
@@ -371,12 +382,37 @@ test("R1b: every report type runs with its default columns on seeded rows", asyn
 test("R1b: every join of every type matches a seeded row (no dead join)", async () => {
   for (const t of Object.values(REPORT_TYPES)) {
     for (const j of t.joins) {
-      const probe = j.kind === "rollup" ? `${j.alias}.payment_count` : `${j.alias}.${j.object === "solar" ? "project_name" : "name"}`;
+      const probe = j.kind === "rollup" ? `${j.alias}.${j.measures[0].name}` : `${j.alias}.${j.object === "solar" ? "project_name" : "name"}`;
       const r = await rbRun({ type: t.key, columns: [probe] });
       const hit = r.rows.some((row) => row[0] !== null && row[0] !== 0 && row[0] !== "0");
       assert.ok(hit, `${t.key}.${j.alias} (${j.kind}) never matched`);
     }
   }
+});
+
+test("D-094: service_jobs' touch rollups — calls, every invoice (void too), comments (never another tenant's)", async () => {
+  const cols = ["calls.call_count", "calls.last_call_modified", "invoices_all.invoice_count", "invoices_all.last_invoice_modified", "comments.comment_count", "comments.last_comment_at"];
+  const r = await rbRun({ type: "service_jobs", columns: ["job.name", ...cols], sort: [{ field: "job.name" }] });
+  const day = (v) => (typeof v === "string" ? v.slice(0, 10) : v);
+  assert.deepEqual(r.rows.map((row) => row.map(day)), [
+    ["SVC-1", 1, "2026-10-20", 3, "2026-10-10", 2, "2026-11-05"], // the Void RI1 is the newest change; RCMX is OTHER's
+    ["SVC-2", 0, null, 0, null, 0, null],
+  ]);
+});
+
+test("D-094: estimate_lines and service_calls reach the job's newest non-void invoice; a call its solar project", async () => {
+  const l = await rbRun({ type: "estimate_lines", columns: ["line.name", "job.name", "invoice.name", "invoice.total"] });
+  assert.deepEqual(l.rows, [["Panel x2", "SVC-1", "SVC-1-INV-2", 200]]);
+  const c = await rbRun({ type: "service_calls", columns: ["call.name", "invoice.name", "solar.project_name"], sort: [{ field: "call.name" }] });
+  assert.deepEqual(c.rows, [["SC-1", "SVC-1-INV-2", "New Solar"], ["SC-2", null, null]]);
+});
+
+test("D-094: marketing spend's amount is gated dashboards.spend.read", async () => {
+  const held = await rbRun({ type: "marketing_spend", aggregates: [{ fn: "sum", field: "spend.amount" }] }, { heldGates: ["dashboards.spend.read"] });
+  assert.equal(Number(held.aggregates.sum_spend_amount), 1200);
+  const n = normalizeDefinition({ type: "marketing_spend", columns: ["spend.month", "spend.amount"] }, { heldGates: [], now: NOW });
+  assert.deepEqual(n.stripped, ["spend.amount"]);
+  await raises({ ...n.wire, columns: [{ alias: "spend", column: "amount" }] }, /needs dashboards\.spend\.read/, RB);
 });
 
 test("R1b: the joins are tenant-isolated too (another tenant's dealer / child rows never appear)", async () => {

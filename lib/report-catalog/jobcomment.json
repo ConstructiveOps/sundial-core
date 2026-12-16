@@ -1,0 +1,46 @@
+{
+  "objectKey": "jobcomment",
+  "sfObject": null,
+  "table": "sundial_job_comment_activity",
+  "fields": [
+    {
+      "column": "job_sf_id",
+      "sfField": null,
+      "label": "Service Job",
+      "section": "",
+      "type": "reference",
+      "format": null,
+      "pgType": "text",
+      "description": "The job the comment is on (join key).",
+      "gate": null,
+      "reportable": false,
+      "longText": false
+    },
+    {
+      "column": "created_at",
+      "sfField": null,
+      "label": "Commented At",
+      "section": "",
+      "type": "datetime",
+      "format": null,
+      "pgType": "timestamp with time zone",
+      "description": "When the comment was written.",
+      "gate": null,
+      "reportable": true,
+      "longText": false
+    },
+    {
+      "column": "sf_id",
+      "sfField": null,
+      "label": "Record ID",
+      "section": "",
+      "type": "text",
+      "format": null,
+      "pgType": "text",
+      "description": "The comment id (join key).",
+      "gate": null,
+      "reportable": false,
+      "longText": false
+    }
+  ]
+}

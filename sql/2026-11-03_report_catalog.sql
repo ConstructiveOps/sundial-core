@@ -997,7 +997,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('roofing', 'sundial_roofing_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('roofing', 'sundial_roofing_cache', 'sf_id', 'text', null, false, false);
 
--- sundial_service_job_cache (Sundial_Service_Job__c) — 60 column(s)
+-- sundial_service_job_cache (Sundial_Service_Job__c) — 61 column(s)
 insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
   ('job', 'sundial_service_job_cache', 'name', 'text', null, true, false),
   ('job', 'sundial_service_job_cache', 'sundial_customer_sf_id', 'text', null, true, false),
@@ -1049,6 +1049,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('job', 'sundial_service_job_cache', 'report_sent_at', 'timestamp with time zone', null, true, false),
   ('job', 'sundial_service_job_cache', 'report_sent_count', 'numeric', null, true, false),
   ('job', 'sundial_service_job_cache', 'report_pdf_s3_key', 'text', null, true, false),
+  ('job', 'sundial_service_job_cache', 'lastmodifieddate', 'timestamp with time zone', null, true, false),
   ('job', 'sundial_service_job_cache', 'hcp_id', 'text', null, true, false),
   ('job', 'sundial_service_job_cache', 'archived', 'boolean', null, true, false),
   ('job', 'sundial_service_job_cache', 'bill_to_customer_sf_id', 'text', null, true, false),
@@ -1060,7 +1061,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('job', 'sundial_service_job_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('job', 'sundial_service_job_cache', 'sf_id', 'text', null, false, false);
 
--- sundial_estimate_cache (Sundial_Estimate__c) — 62 column(s)
+-- sundial_estimate_cache (Sundial_Estimate__c) — 63 column(s)
 insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
   ('estimate', 'sundial_estimate_cache', 'name', 'text', null, true, false),
   ('estimate', 'sundial_estimate_cache', 'sundial_customer_sf_id', 'text', null, true, false),
@@ -1116,6 +1117,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('estimate', 'sundial_estimate_cache', 'internal_notes', 'text', null, true, true),
   ('estimate', 'sundial_estimate_cache', 'created_in_field', 'boolean', null, true, false),
   ('estimate', 'sundial_estimate_cache', 'created_by_service_call_sf_id', 'text', null, true, false),
+  ('estimate', 'sundial_estimate_cache', 'lastmodifieddate', 'timestamp with time zone', null, true, false),
   ('estimate', 'sundial_estimate_cache', 'membership_sf_id', 'text', null, true, false),
   ('estimate', 'sundial_estimate_cache', 'hcp_id', 'text', null, true, false),
   ('estimate', 'sundial_estimate_cache', 'archived', 'boolean', null, true, false),
@@ -1125,7 +1127,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('estimate', 'sundial_estimate_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('estimate', 'sundial_estimate_cache', 'sf_id', 'text', null, false, false);
 
--- sundial_service_call_cache (Sundial_Service_Call__c) — 35 column(s)
+-- sundial_service_call_cache (Sundial_Service_Call__c) — 36 column(s)
 insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
   ('servicecall', 'sundial_service_call_cache', 'name', 'text', null, true, false),
   ('servicecall', 'sundial_service_call_cache', 'visit_type', 'text', null, true, false),
@@ -1157,13 +1159,14 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('servicecall', 'sundial_service_call_cache', 'billable_to_customer', 'boolean', null, true, false),
   ('servicecall', 'sundial_service_call_cache', 'billable_hours', 'numeric', null, true, false),
   ('servicecall', 'sundial_service_call_cache', 'bill_rate', 'numeric', null, true, false),
+  ('servicecall', 'sundial_service_call_cache', 'lastmodifieddate', 'timestamp with time zone', null, true, false),
   ('servicecall', 'sundial_service_call_cache', 'hcp_id', 'text', null, true, false),
   ('servicecall', 'sundial_service_call_cache', 'event_details', 'text', null, true, true),
   ('servicecall', 'sundial_service_call_cache', 'event_name', 'text', null, true, false),
   ('servicecall', 'sundial_service_call_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('servicecall', 'sundial_service_call_cache', 'sf_id', 'text', null, false, false);
 
--- sundial_service_invoice_cache (Sundial_Service_Invoice__c) — 28 column(s)
+-- sundial_service_invoice_cache (Sundial_Service_Invoice__c) — 29 column(s)
 insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
   ('serviceinvoice', 'sundial_service_invoice_cache', 'name', 'text', null, true, false),
   ('serviceinvoice', 'sundial_service_invoice_cache', 'service_job_sf_id', 'text', null, true, false),
@@ -1188,6 +1191,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('serviceinvoice', 'sundial_service_invoice_cache', 'acumatica_entered_at', 'timestamp with time zone', null, true, false),
   ('serviceinvoice', 'sundial_service_invoice_cache', 'voided_at', 'timestamp with time zone', null, true, false),
   ('serviceinvoice', 'sundial_service_invoice_cache', 'void_reason', 'text', null, true, false),
+  ('serviceinvoice', 'sundial_service_invoice_cache', 'lastmodifieddate', 'timestamp with time zone', null, true, false),
   ('serviceinvoice', 'sundial_service_invoice_cache', 'hcp_id', 'text', null, true, false),
   ('serviceinvoice', 'sundial_service_invoice_cache', 'bill_to_customer_sf_id', 'text', null, true, false),
   ('serviceinvoice', 'sundial_service_invoice_cache', 'bill_to_address', 'text', null, true, false),
@@ -1427,7 +1431,20 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('dealer', 'sundial_dealer_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('dealer', 'sundial_dealer_cache', 'sf_id', 'text', null, false, false);
 
+-- sundial_marketing_spend (local, not Salesforce) — 4 column(s)
+insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
+  ('marketingspend', 'sundial_marketing_spend', 'month', 'date', null, true, false),
+  ('marketingspend', 'sundial_marketing_spend', 'lead_source', 'text', null, true, false),
+  ('marketingspend', 'sundial_marketing_spend', 'amount', 'numeric', 'dashboards.spend.read', true, false),
+  ('marketingspend', 'sundial_marketing_spend', 'sf_id', 'text', null, false, false);
+
+-- sundial_job_comment_activity (local, not Salesforce) — 3 column(s)
+insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
+  ('jobcomment', 'sundial_job_comment_activity', 'job_sf_id', 'text', null, false, false),
+  ('jobcomment', 'sundial_job_comment_activity', 'created_at', 'timestamp with time zone', null, true, false),
+  ('jobcomment', 'sundial_job_comment_activity', 'sf_id', 'text', null, false, false);
+
 commit;
 
--- 1353 column(s) in all. Check (must be 1353):
+-- 1364 column(s) in all. Check (must be 1364):
 select count(*) as catalog_rows from public.sundial_report_catalog;

@@ -23,14 +23,19 @@ export const DOCS = path.join(ROOT, "docs");
 // the order Tim works. No `workbook` = every readable describe field.
 // labelCol / sectionCol / descriptionCol default to "Field Label" / "Section" /
 // "Description / Calculation" — the headers every workbook but two uses.
+// R2 dashboards (D-094, 2026-12-16): fields a workbook does not list but a dashboard needs.
+// "When was this job last touched" reads LastModifiedDate on the job, its calls, its estimate
+// and its invoices — a system field no field-design workbook carries.
+const LAST_MODIFIED = Object.freeze(["LastModifiedDate"]);
+
 export const OBJECTS = [
   { key: "customer", sfObject: "Sundial_Customer__c", cacheTable: "sundial_customer_cache", workbook: "Sundial_Customer__c_Field_Design.xlsx", sheet: "Fields by Section", sectionCol: "Sundial Section", labelCol: "Label", descriptionCol: "Help Text" },
   { key: "solar", sfObject: "Sundial_Solar__c", cacheTable: "sundial_solar_cache", workbook: "Sundial_Solar_Fields_by_Section.xlsx", sheet: "Fields by Section", descriptionCol: "Description" },
   { key: "roofing", sfObject: "Sundial_Roofing__c", cacheTable: "sundial_roofing_cache", workbook: "Sundial_Roofing_Fields_by_Section.xlsx", sheet: "Field List (Module)" },
-  { key: "job", sfObject: "Sundial_Service_Job__c", cacheTable: "sundial_service_job_cache", workbook: "Sundial_Service_Job_Fields_by_Section.xlsx", sheet: "Service Job Fields" },
-  { key: "estimate", sfObject: "Sundial_Estimate__c", cacheTable: "sundial_estimate_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Estimate Fields" },
-  { key: "servicecall", sfObject: "Sundial_Service_Call__c", cacheTable: "sundial_service_call_cache", workbook: "Sundial_Service_Call_Fields_by_Section.xlsx", sheet: "Service Call Fields" },
-  { key: "serviceinvoice", sfObject: "Sundial_Service_Invoice__c", cacheTable: "sundial_service_invoice_cache", workbook: "Sundial_Service_Job_Fields_by_Section.xlsx", sheet: "Service Invoice Fields" },
+  { key: "job", sfObject: "Sundial_Service_Job__c", cacheTable: "sundial_service_job_cache", workbook: "Sundial_Service_Job_Fields_by_Section.xlsx", sheet: "Service Job Fields", extraFields: LAST_MODIFIED },
+  { key: "estimate", sfObject: "Sundial_Estimate__c", cacheTable: "sundial_estimate_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Estimate Fields", extraFields: LAST_MODIFIED },
+  { key: "servicecall", sfObject: "Sundial_Service_Call__c", cacheTable: "sundial_service_call_cache", workbook: "Sundial_Service_Call_Fields_by_Section.xlsx", sheet: "Service Call Fields", extraFields: LAST_MODIFIED },
+  { key: "serviceinvoice", sfObject: "Sundial_Service_Invoice__c", cacheTable: "sundial_service_invoice_cache", workbook: "Sundial_Service_Job_Fields_by_Section.xlsx", sheet: "Service Invoice Fields", extraFields: LAST_MODIFIED },
   { key: "servicepayment", sfObject: "Sundial_Service_Payment__c", cacheTable: "sundial_service_payment_cache", workbook: "Sundial_Service_Job_Fields_by_Section.xlsx", sheet: "Service Payment Fields" },
   { key: "serviceline", sfObject: "Sundial_Service_Line__c", cacheTable: "sundial_service_line_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Service Line Fields" },
   { key: "pricebookitem", sfObject: "Sundial_Price_Book_Item__c", cacheTable: "sundial_price_book_item_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Price Book Item Fields" },

@@ -222,7 +222,7 @@ Error codes: editing or deleting a report someone else owns (and shared) is **40
 - **Visible** = same tenant AND (owner OR `sharing = 'tenant'`).
 - **The stored definition is what the saver could see.** Columns the saver's gates strip are removed before saving. It must be a valid on-screen definition. **Whoever runs it gets it re-validated with their own gates**, so a Manager running an Admin's shared cost report never sees a cost.
 
-`public.sundial_dashboards` (R2) is keyed on **`Default_Department__c`** (D-088), with a layout jsonb of report ids + sizes. Everything is service-role only, like the caches; the browser talks to the Lambda.
+**Dashboards (R2, built 2026-12-16, D-094 — §7.3):** `sql/2026-12-16_dashboards.sql` — `sundial_dashboards`, `sundial_dashboard_assignments` (user / department / access level → dashboard), `sundial_dashboard_widgets` (grid position, type, a metric key or a saved report), `sundial_marketing_spend` + `sundial_marketing_spend_put`, and the view `sundial_job_comment_activity`. (The D-088 sketch — one row per `Default_Department__c` with a layout jsonb — was replaced by separate assignment and widget rows, so one dashboard serves many targets.) Everything is service-role only, like the caches; the browser talks to the Lambda.
 
 ### 6.7 CSV export (built, R1b — `lambdas/sundial-reports/csv.js`, `lib/report-csv.js`)
 **Asynchronous, because the measurements said so** (2026-11-04, Tim's decision 9):
@@ -252,7 +252,7 @@ The file format:
 **Logs:** counts, pages, bytes and ms. Never a row, a value or the URL.
 
 ## 7. R2–R4
-- **R2** (deferred, sketch) — Tim authors the starter set as saved definitions (pipeline by stage / rep, solar by PM and stage with contract totals, service jobs by status and payer, invoices + balances, estimates sent / approved, calls per tech per week) and pins them per department in `sundial_dashboards`. The Dashboard page gains a "My Dashboard" built from `GET /dashboards/me`; the existing stat cards stay.
+- **R2** — office dashboards. Built 2026-12-16 (D-094, `feat/r2-dashboards`) — §7.3. The Dashboard page that draws `GET /dashboards/me` is harmon-crm's (not built yet).
 - **R4** — the report assistant. Built 2026-11-10 (D-092, `feature/reports-r4`) — §7.2. The Reports page's "Describe the report you want" box, the plain-English summary and the editable chips are harmon-crm's (not built yet).
 
 ### 7.1 R3 — scheduled delivery (built 2026-11-10, D-091, `feature/reports-r3`)
@@ -338,8 +338,52 @@ At Sonnet 5.5 prices ($2 / $10 per million in / out, $0.10 cache read, $4 cache 
 
 **Proof:** `node scripts/verify-report-assist.mjs` (ZZ users): five canned requests that must come back as definitions that run, an ambiguous one that must come back as a question, refine, explain, a sales rep's 403, and the 429 by filling zz-admin's own daily counter (restored after). It prints tokens and latency per turn.
 
+### 7.3 R2 — office dashboards (built 2026-12-16, D-094, `feat/r2-dashboards`)
+**Which dashboard.** `GET /dashboards/me` resolves the caller's **user** assignment, then their **`Default_Department__c`**, then their **`Access_Level__c`**, else `{ dashboard: null, reason: "NO_DASHBOARD_ASSIGNED" }` (`lib/dashboards.js`). Action `dashboards.read` (tenant scope). Seeded by `scripts/seed-dashboards.mjs` (dry run; `--apply`), which IS the layout until admin routes exist:
+
+| Target | Dashboard |
+|---|---|
+| Executive / Admin / Manager (level) | Executive overview |
+| Department Service | Service |
+| Department Residential Solar | Residential |
+| Harmon: Dan King, Paige King (user) | Executive overview |
+| (nobody yet) | Sales |
+
+**Periods** `mtd` (default) · `last_month` · `qtd` · `ytd` · `custom&from&to` (≤ 3 years), Arizona dates. **Comparison** per widget: `previous_period` (MTD = the same days of last month; last month = the month before; QTD = the same calendar day three months back; YTD = the same days last year; custom = the equal span before), `last_month`, `same_period_last_year`, `none`.
+
+**Every figure is report definitions** (`lib/dashboard-metrics.js`), validated with the viewer's gates and run by `sundial_report_run` — no SQL of its own, no Salesforce. The registry:
+
+| Key | Widget | What |
+|---|---|---|
+| `service.revenue` | tile | non-Void invoice totals by invoice date |
+| `service.revenue_trend` | trend | the same, 12 months ending with the period's month |
+| `service.average_ticket` | tile | revenue ÷ distinct jobs invoiced |
+| `service.gross_margin` | tile | before discounts; lines of jobs whose newest non-Void invoice is in the period; costed lines only; not available past 20% of line revenue without cost; `service.costing.read` |
+| `service.club_members` | tile | Active now; new / cancelled in the period |
+| `service.job_revenue_hours` | table | per job invoiced: revenue, clock hours (Complete calls, start → end, over 12 h left out and counted), revenue / hour, averages |
+| `service.hours_per_job` | tile | average clock hours per invoiced job with clocked visits |
+| `service.untouched_jobs` | list | open (not Invoiced / Paid / Closed, not archived) and no change to the job, estimate, a call, an invoice or a comment in 14 days, oldest first |
+| `sales.leads` / `sales.leads_by_source` | tile / bar | customers by `lead_date`; blank source = "Not recorded" |
+| `sales.lead_to_appointment` | tile | appointments set in the period ÷ leads in the period (a flow rate) |
+| `sales.appointment_to_sale` | tile | of appointments in the period marked Ran or Completed, the share with a Sold Date |
+| `sales.sales_dollars` | tile | solar `contract_amount` by `contract_date` |
+| `sales.cost_per_lead` / `sales.cost_per_acquisition` | tile | prorated spend ÷ leads / solar contracts, overall and by source; `dashboards.spend.read` |
+| `residential.cycle_time` | tile | median days contract → install complete, installs in the period |
+| `residential.gp_percent` | tile | budget GP (no comm / with comm) weighted by contract amount; internal / dealer by D-085 |
+| `residential.labor_vs_budget` | tile | clocked hours on calls linked to a solar project ÷ its `total_job_hours` |
+| `residential.gp_after_install`, `commercial.placeholder` | tile | placeholders |
+
+**The response:** `{ dashboard: { id, name, description, resolvedBy }, period, periods, asOf, widgets: [{ id, type, title, position, source, metricKey, period, comparison, status: "ok" | "not_available", code?, reason?, label, unit, shape, data, ms }] }`. `data` by shape — value: `{ value, compareValue, delta, deltaPct, coverage?, detail?, breakdown?, values?, note? }`; series: `{ series: [{ period, from, value }] }`; breakdown: `{ rows: [{ label, value }] }`; table: `{ columns, rows, summary, note }`; list: `{ value, rows: [{ id, name, path, … }] }`. **Not available** codes: `GATED`, `NO_SYNC`, `LOW_COVERAGE`, `NO_DENOMINATOR`, `TOO_MANY_RECORDS`, `NO_SPEND`, `NO_LINKED_CALLS`, `PLACEHOLDER`, `TIMED_OUT`, `ERROR`, `REPORT_DELETED`, `REPORT_NOT_SHARED`, `REPORT_INVALID`, `UNKNOWN_METRIC`, `WIDGET_MISCONFIGURED`.
+
+**Time.** Six widgets at a time, 8 s each, 25 s for the response; the log line names the six slowest engine calls (table, start, ms). `sql/2026-12-16_dashboard_indexes.sql` indexes the period columns of the customer, solar and invoice caches — a test fails when a metric filters an unindexed one.
+
+**Marketing spend.** `GET /dashboards/marketing-spend?year=` (the year's rows + the live Lead Source values) and `PUT` `{ year, rows: [{ month, leadSource, amount, notes? }] }` (replaces that year), Admin / Executive. Months are prorated by day across a partial period.
+
+**Proof:** `node scripts/verify-dashboards.mjs` (ZZ users; temporary user assignments it removes; a 2001 spend grid it empties).
+
 ## 8. Open items
 - ~~Business definitions for the AI~~ — `docs/reporting-glossary.md` (D-092), Tim to review the draft.
 - **A second group level** ("calls per tech per week") — a later engine item (TASKS). The assistant asks or builds one level today.
 - Harmon's own wish list (not yet available): changes which saved reports exist, not the architecture.
 - Commercial (`Sundial_Commercial__c`) is not cached today; it joins the catalog when Phase 3 lands.
+- **R2 follow-ups (D-094):** admin routes for dashboards, widgets and assignments (and `reports.admin`); a 5-minute result cache if the overview is still slow with the indexes; GP a month after install (needs Acumatica actuals); labor vs budget switches itself on when calls are linked to solar projects.

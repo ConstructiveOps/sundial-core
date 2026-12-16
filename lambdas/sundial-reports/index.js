@@ -15,6 +15,9 @@
 //   POST /reports/assist   the report assistant (assist.js, D-092): plain English → a validated
 //                          definition, or one question; explain a definition. reports.ai + a budget.
 //   GET  /public/reports/download/{token}   NO LOGIN: a delivered report's 7-day link (deliver.js)
+//   GET  /dashboards/me, GET / PUT /dashboards/marketing-spend   the office dashboards
+//                          (dashboards.js, D-094): dashboards.read / dashboards.spend.* — NOT
+//                          reports.read, so they are routed before the reports gate below.
 //   { task: "csv", exportId }   NOT a route: this Lambda invoking itself to build an export
 //                               (and, for a delivery, to email it when it is done — deliver.js).
 //   { task: "tick" }            NOT a route: EventBridge every 15 minutes — queue what is due.
@@ -58,6 +61,7 @@ import { listRecipients, getSchedule, putSchedule, deleteSchedule, sendNow, runT
 import { deliverExport, publicDownload } from "./deliver.js";
 import { assist } from "./assist.js";
 import { liveCatalogForType } from "./live-catalog.js";
+import { matchDashboardRoute, handleDashboards } from "./dashboards.js";
 
 export const ACTION = "reports.read";
 export const AI_ACTION = "reports.ai";
@@ -297,6 +301,36 @@ export async function valuesFor({ qs, tenantId, held, cors }) {
   return jsonResponse(200, cors, { type: t.key, field: ref, values, totalDistinct, partial: totalDistinct > values.length });
 }
 
+/** A /dashboards request: identity → tenant → the route's own action (dashboards.js). */
+async function dashboardsRequest(route, method, event, headers, cors) {
+  if (!route.methods.includes(method)) return jsonResponse(405, cors, { error: "method_not_allowed", code: "METHOD_NOT_ALLOWED" });
+  let identity;
+  try {
+    identity = await resolveIdentity(headers["authorization"]);
+  } catch (err) {
+    const m = mapIdentityError(err?.code);
+    if (m) return jsonResponse(m.status, cors, m.body);
+    console.error("dashboards: identity error:", err?.message || err);
+    return jsonResponse(500, cors, { error: "server_error" });
+  }
+  const tenantId = identity?.tenantId;
+  if (!tenantId) return jsonResponse(403, cors, { error: "no_tenant", code: "NO_TENANT" });
+  const access = alwaysEnforcedAccess(identity);
+  if (!access) return jsonResponse(403, cors, { error: "forbidden", code: DENY.MODULE_FORBIDDEN });
+  let body;
+  if (method === "PUT") {
+    const b = parseBody(event);
+    if (b.error) return jsonResponse(400, cors, { error: "invalid_request", code: b.error, field: "", message: "Send a JSON body." });
+    body = b.value;
+  }
+  try {
+    return await handleDashboards({ route, method, event, identity, access, tenantId, body, cors });
+  } catch (err) {
+    console.error(`dashboards ${route.name} error:`, err?.message || String(err));
+    return jsonResponse(500, cors, { error: "server_error" });
+  }
+}
+
 // --- handler ---------------------------------------------------------------------------
 export const handler = async (event, context) => {
   // The CSV worker (csv.js): this Lambda invoked by itself, never through API Gateway (an API
@@ -334,6 +368,10 @@ export const handler = async (event, context) => {
       return jsonResponse(500, cors, { error: "server_error" });
     }
   }
+
+  // The dashboards (D-094): the same identity and tenant, their own actions (dashboards.js).
+  const dashRoute = matchDashboardRoute(event?.rawPath || event?.path || "");
+  if (dashRoute) return dashboardsRequest(dashRoute, method, event, headers, cors);
 
   const route = matchRoute(event?.rawPath || event?.path || "");
   if (!route) return jsonResponse(404, cors, { error: "not_found", code: "ROUTE_NOT_FOUND" });

@@ -140,6 +140,9 @@ try {
   await removeOverride("manager");
   const mgrMargin = widget(await api(tokens.manager, "GET", "/dashboards/me"), "service.gross_margin");
   check("zz-manager: gross margin is not available (GATED)", mgrMargin?.status === "not_available" && mgrMargin?.code === "GATED", `${mgrMargin?.status} ${mgrMargin?.code ?? ""}`);
+  check("zz-manager: the margin drill carries no cost column", !!mgrMargin?.drill && !mgrMargin.drill.definition.columns.some((c) => c.includes("_cost")));
+  const mCommercial = (await api(tokens.manager, "GET", "/dashboards/me")).body?.widgets?.find((w) => w.metricKey === "commercial.placeholder");
+  check("a placeholder widget has no drill", mCommercial && mCommercial.drill === undefined);
   const eService = await api(tokens.exec, "GET", "/dashboards/me");
   check("zz-exec with a user override → Service", eService.body?.dashboard?.name === "Service", eService.body?.dashboard?.name);
   const em = widget(eService, "service.gross_margin");
@@ -166,6 +169,14 @@ try {
   });
   const ref = Math.round(Number(run.body?.aggregates?.[0]?.value ?? 0) * 100) / 100;
   check("Service revenue = /reports/run of the same definition", rev?.status === "ok" && rev.data.value === ref, rev?.status === "ok" ? (rev.data.value === ref ? "equal" : "differs") : rev?.code);
+  // Drill links: every metric widget but a placeholder has one, and it runs as the viewer.
+  const drillRun = await api(tokens.exec, "POST", "/reports/run", rev?.drill?.definition);
+  const drillTotal = Math.round(Number(drillRun.body?.aggregates?.find((a) => a.field === "sum_invoice_total")?.value ?? NaN) * 100) / 100;
+  check("the revenue widget's drill runs and its total is the figure", drillRun.status === 200 && drillTotal === rev?.data?.value, `${drillRun.status} ${drillTotal === rev?.data?.value ? "equal" : "differs"}`);
+  for (const w of eService.body?.widgets ?? []) {
+    const r = await api(tokens.exec, "POST", "/reports/run", w.drill?.definition);
+    check(`drill ${w.metricKey} → /reports/run 200`, !!w.drill && r.status === 200, `${r.status} ${r.body?.code ?? ""}`);
+  }
 
   // --- F ------------------------------------------------------------------------------------
   console.log("\n== F. Marketing spend ==");

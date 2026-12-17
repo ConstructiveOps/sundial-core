@@ -45,7 +45,7 @@ const FUNCTION_NAME = "sundial-comment-notify";
 const REGION = process.env.AWS_REGION || "us-west-1";
 
 // ZZ PORTAL TEST fixtures only.
-const REC_A1 = { object: "customer", id: "a1P7y00000AmyXCEAZ" }; // zz-rep-a1's
+const REC_A1 = { object: "customer", id: "a1P7y00000Cs8xlEAB" }; // zz-rep-a1's
 const REC_B1 = { object: "customer", id: "a1P7y00000ApR21EAF" }; // zz-rep-b1's
 const ZZ_RECORDS = new Set([REC_A1.id, REC_B1.id]);
 

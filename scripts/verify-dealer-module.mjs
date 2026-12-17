@@ -53,7 +53,7 @@ const TENANT_ID = "a1W7y000007AszBEAS"; // Harmon's Sundial_Tenant__c
 const SKIP_STAGE = process.argv.includes("--skip-stage");
 
 // ZZ fixtures. Never substitute a live record or a live user (CLAUDE.md).
-const DESIGNATED = "a1P7y00000AmyXCEAZ"; // ZZ PORTAL TEST — DO NOT USE (zz-rep-a1's)
+const DESIGNATED = "a1P7y00000Cs8xlEAB"; // ZZ PORTAL TEST — DO NOT USE (zz-rep-a1's)
 const STAGE_RECORD = "a1P7y00000ApR0PEAV"; // ZZ PORTAL TEST 2 (zz-rep-a2's, dealer A)
 const STAGE_TARGETS = ["Contact Attempt Made", "Appointment Set"]; // customer journey steps
 

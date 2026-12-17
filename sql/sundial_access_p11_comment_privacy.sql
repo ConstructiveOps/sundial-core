@@ -522,8 +522,8 @@ select tablename, policyname, cmd, roles, qual, with_check
 
 -- ---------------------------------------------------------------------------
 -- V4 — the ZZ matrix, straight out of the helpers.
--- Customers: a1 = a1P7y00000AmyXCEAZ (rep-a1, Dealer A) · b1 = a1P7y00000ApR21EAF.
--- Solar: a1 = a1Q7y00000JWmkvEAD (twin of an rep-a1 customer) · b1 = a1Q7y00000JWmo9EAD.
+-- Customers: a1 = a1P7y00000Cs8xlEAB (rep-a1, Dealer A) · b1 = a1P7y00000ApR21EAF.
+-- Solar: a1 = a1Q7y00000LBUbNEAX (twin of an rep-a1 customer) · b1 = a1Q7y00000JWmo9EAD.
 -- EXPECT:
 --   viewer        scope  | a1_cust a1_solar b1_solar | a1_cust_priv a1_solar_priv
 --   zz-admin      tenant |   t       t        t      |   t            t
@@ -544,11 +544,11 @@ with viewer as (
 )
 select v.who,
        (select r.scope from private.resolve_access(v.id) r)                                as scope,
-       public.record_visible_for(v.id, 'customer', 'a1P7y00000AmyXCEAZ')                    as a1_cust,
-       public.record_visible_for(v.id, 'solar',    'a1Q7y00000JWmkvEAD')                    as a1_solar,
+       public.record_visible_for(v.id, 'customer', 'a1P7y00000Cs8xlEAB')                    as a1_cust,
+       public.record_visible_for(v.id, 'solar',    'a1Q7y00000LBUbNEAX')                    as a1_solar,
        public.record_visible_for(v.id, 'solar',    'a1Q7y00000JWmo9EAD')                    as b1_solar,
-       public.comment_readable_for(v.id, 'customer', 'a1P7y00000AmyXCEAZ', true)            as a1_cust_priv,
-       public.comment_readable_for(v.id, 'solar',    'a1Q7y00000JWmkvEAD', true)            as a1_solar_priv
+       public.comment_readable_for(v.id, 'customer', 'a1P7y00000Cs8xlEAB', true)            as a1_cust_priv,
+       public.comment_readable_for(v.id, 'solar',    'a1Q7y00000LBUbNEAX', true)            as a1_solar_priv
   from viewer v
  order by v.who;
 
@@ -635,7 +635,7 @@ begin;
   select auth.uid() as uid;   -- MUST be non-null
   -- (a) EXPECT 42501
   insert into public.comments (tenant_id, record_object, record_id, author_id, author_name, body, is_private)
-  values ('a1W7y000007AszBEAS', 'customer', 'a1P7y00000AmyXCEAZ', auth.uid(),
+  values ('a1W7y000007AszBEAS', 'customer', 'a1P7y00000Cs8xlEAB', auth.uid(),
           'ZZ P11 PROBE', 'V9(a) — private from a rep, expected to FAIL', true);
 rollback;
 
@@ -650,7 +650,7 @@ begin;
          -- (b) EXPECT false
          public.set_comment_private(
            (select id from public.comments
-             where record_id = 'a1P7y00000AmyXCEAZ' order by created_at desc limit 1),
+             where record_id = 'a1P7y00000Cs8xlEAB' order by created_at desc limit 1),
            true) as rep_toggle;
 rollback;
 
@@ -679,14 +679,14 @@ begin;
   select auth.uid() as uid, current_setting('p11.rep_id') as rep_id;   -- BOTH non-null
 
   insert into public.comments (tenant_id, record_object, record_id, author_id, author_name, body)
-  values ('a1W7y000007AszBEAS', 'customer', 'a1P7y00000AmyXCEAZ', auth.uid(),
+  values ('a1W7y000007AszBEAS', 'customer', 'a1P7y00000Cs8xlEAB', auth.uid(),
           'ZZ P11 PROBE', 'V10 — staff comment, made private');
 
   select public.set_comment_private(
            (select id from public.comments where body = 'V10 — staff comment, made private'),
            true)                                                                    as staff_toggle,
          public.comment_readable_for(current_setting('p11.rep_id')::uuid,
-                                     'customer', 'a1P7y00000AmyXCEAZ', true)        as rep_could_read;
+                                     'customer', 'a1P7y00000Cs8xlEAB', true)        as rep_could_read;
 
   -- EXPECT 42501: mentioning the rep on the now-private comment.
   insert into public.comment_mentions (comment_id, mentioned_user_id)

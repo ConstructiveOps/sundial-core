@@ -60,8 +60,8 @@ import { readFileSync } from 'node:fs';
 import { getSecret } from '../lib/secrets.js';
 
 // ZZ fixtures. Never substitute a live record or a live user — see CLAUDE.md.
-const CUSTOMER_ID = 'a1P7y00000AmyXCEAZ'; // ZZ PORTAL TEST — DO NOT USE
-const SOLAR_ID_FALLBACK = 'a1Q7y00000JWmkvEAD'; // the ZZ Solar twin used by the p8 / p11 V-blocks
+const CUSTOMER_ID = 'a1P7y00000Cs8xlEAB'; // ZZ PORTAL TEST — DO NOT USE
+const SOLAR_ID_FALLBACK = 'a1Q7y00000LBUbNEAX'; // the ZZ Solar twin used by the p8 / p11 V-blocks
 const REP_EMAIL = 'tim+zz-rep-a1@constructiveoperations.com';
 const STAFF_EMAIL = 'tim+zz-admin@constructiveoperations.com';
 // The writes below may only ever land on these. assertZz() makes that mechanical.

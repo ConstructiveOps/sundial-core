@@ -67,7 +67,7 @@ const ZZ_PREFIX = "ZZ ";
 // only stamped with a rep — and its adder/commission baseline is deliberately left
 // alone. `create-portal-test-record.mjs --apply` re-seeds that baseline and does not
 // touch Sales_Rep__c, so the two scripts do not fight over this record.
-const EXISTING_TEST_CUSTOMER = "a1P7y00000AmyXCEAZ";
+const EXISTING_TEST_CUSTOMER = "a1P7y00000Cs8xlEAB";
 
 // Emails are PLUS-ADDRESSED on a real mailbox Tim controls, not a fake domain: a
 // Supabase invite or password-reset for a test user then lands somewhere real and

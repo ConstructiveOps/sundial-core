@@ -902,12 +902,12 @@ with viewer as (
 )
 select v.who,
        (select r.scope from private.resolve_access(v.id) r)                       as scope,
-       public.record_visible_for(v.id,'customer','a1P7y00000AmyXCEAZ')            as a1_cust,
+       public.record_visible_for(v.id,'customer','a1P7y00000Cs8xlEAB')            as a1_cust,
        public.record_visible_for(v.id,'customer','a1P7y00000ApR0PEAV')            as a2_cust,
        public.record_visible_for(v.id,'customer','a1P7y00000ApR21EAF')            as b1_cust,
-       public.record_visible_for(v.id,'solar',   'a1Q7y00000JWmkvEAD')            as a1_solar,
+       public.record_visible_for(v.id,'solar',   'a1Q7y00000LBUbNEAX')            as a1_solar,
        public.record_visible_for(v.id,'roofing', 'a1R7y00000yBU9DEAW')            as roofing,
-       public.record_visible_for(v.id,'po',      'a1P7y00000AmyXCEAZ')            as bogus_object,
+       public.record_visible_for(v.id,'po',      'a1P7y00000Cs8xlEAB')            as bogus_object,
        public.record_visible_for(v.id,'customer','a1P000000000000AAA')            as bogus_record
   from viewer v
  order by v.who;
@@ -1027,7 +1027,7 @@ begin;
 
   -- (a) own record — EXPECT SUCCESS
   insert into public.comments (tenant_id, record_id, record_object, author_id, author_name, body)
-  values ('a1W7y000007AszBEAS','a1P7y00000AmyXCEAZ','customer',
+  values ('a1W7y000007AszBEAS','a1P7y00000Cs8xlEAB','customer',
           auth.uid(),'ZZ RLS PROBE','V12(a) — expected to succeed')
   returning id;
 
@@ -1049,7 +1049,7 @@ begin;
   set local role authenticated;
 
   insert into public.comments (tenant_id, record_id, record_object, author_id, author_name, body)
-  values ('a1W7y000007AszBEAS','a1P7y00000AmyXCEAZ','customer',
+  values ('a1W7y000007AszBEAS','a1P7y00000Cs8xlEAB','customer',
           auth.uid(),'ZZ RLS PROBE','V12(c/d) — carrier comment');
 
   -- (c) mention another dealer's rep — EXPECT 42501 (user_visible)

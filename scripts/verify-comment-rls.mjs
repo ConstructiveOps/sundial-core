@@ -66,11 +66,11 @@ const EMAIL = (slug) => `tim+zz-${slug}@constructiveoperations.com`;
 // written to. Dealer A = a1X7y00001ASRILEA5, Dealer B = a1X7y00001ARRAkEAP.
 // ---------------------------------------------------------------------------
 const R = {
-  custA1:     { object: "customer", id: "a1P7y00000AmyXCEAZ", owner: "rep-a1", dealer: "A" },
+  custA1:     { object: "customer", id: "a1P7y00000Cs8xlEAB", owner: "rep-a1", dealer: "A" },
   custA2:     { object: "customer", id: "a1P7y00000ApR0PEAV", owner: "rep-a2", dealer: "A" },
   custB1:     { object: "customer", id: "a1P7y00000ApR21EAF", owner: "rep-b1", dealer: "B" },
   custHarmon: { object: "customer", id: "a1P7y00000ApR3dEAF", owner: "rep-harmon", dealer: "H" },
-  solarA1:    { object: "solar",    id: "a1Q7y00000JWmkvEAD", owner: "rep-a1", dealer: "A" },
+  solarA1:    { object: "solar",    id: "a1Q7y00000LBUbNEAX", owner: "rep-a1", dealer: "A" },
   solarB1:    { object: "solar",    id: "a1Q7y00000JWmo9EAD", owner: "rep-b1", dealer: "B" },
   roofing:    { object: "roofing",  id: "a1R7y00000yBU9DEAW", owner: null,     dealer: null },
 };

@@ -577,7 +577,7 @@ Full write-up: `docs/integrations/acumatica-commission-po-runbook.md` → "2026-
   6. Optional: `sundial-notify` env var `DAY_OF_HOUR` = `6` if jobs should flip to In Progress at 6 AM instead of midnight.
   7. **Thumbnail backfill:** `node scripts/backfill-photo-thumbs.mjs` (dry run: 1,410 jobs with photos) → `node scripts/backfill-photo-thumbs.mjs --apply --limit 1` (canary) → `node scripts/backfill-photo-thumbs.mjs --apply` (long — ~1.5 s per photo; resumable; don't pipe it). Writes only under `SUNDIAL/_cache/photo-thumbs/`.
   8. harmon-crm `main` after Prompt B.
-  9. **ZZ tests** (the ZZ PORTAL TEST customer `a1P7y00000AmyXCEAZ` and a job on it — never a live customer):
+  9. **ZZ tests** (the ZZ PORTAL TEST customer `a1P7y00000Cs8xlEAB` and a job on it — never a live customer):
      - A6: on a ZZ job at Awaiting Office Review, set Notes reported → the job reads Ready to Bill; clear it → stays; set a date on a Paid ZZ job → stays Paid.
      - A7: schedule a ZZ job's call for today → the next sweep (≤ 5 min) shows In Progress; drag the call to tomorrow before anyone clocks in → back to Scheduled; unschedule it → Ready to Schedule.
      - A8: set Next follow-up on the ZZ customer → Follow-up needed ticks.
@@ -684,7 +684,7 @@ Runbook: `docs/integrations/acumatica-tax.md`.
   - Then `.\scripts\wire-service-estimate-routes.ps1` (answer y). It adds `GET /service/tax-zones` and `POST /service/jobs/{id}/tax-zone`.
 - [ ] **(5) The daily refresh.** Run `.\scripts\wire-tax-zone-refresh.ps1`. It runs the refresh once first and stops if that fails. If the error names the secret: AWS console → IAM → the `sundial-cache-sync` role → add `secretsmanager:GetSecretValue` on `sundial/acumatica/connected-app`, then re-run.
 - [ ] **(6) ZZ test**, on the designated test record only.
-  1. In the portal, make a New Job for *ZZ PORTAL TEST — DO NOT USE* (`a1P7y00000AmyXCEAZ`) with one Labor line and one taxable Material line.
+  1. In the portal, make a New Job for *ZZ PORTAL TEST — DO NOT USE* (`a1P7y00000Cs8xlEAB`) with one Labor line and one taxable Material line.
   2. On the job, `Tax_Zone_Code__c` / `Tax_Zone_Label__c` are filled if the test customer's city is a zone, or blank with "Tax zone needed" if it is not.
   3. If blank: `POST /service/jobs/{id}/tax-zone {"zoneCode":"08PHOENIXR"}` sets it (until the portal picker exists, call it from the browser console or ask Claude).
   4. The estimate shows "Phoenix (9.1%)" under Total tax, and only the Material line is taxed.
@@ -785,7 +785,7 @@ Backend half; the Bill To picker and the TypeScript `customerDisplayName` are ha
 - [ ] **(3) AWS → Lambda → `sundial-cache-sync` → Test**, three times, with `{ "object": "customer", "mode": "full" }`, then `{ "object": "job", "mode": "full" }`, then `{ "object": "serviceinvoice", "mode": "full" }` — so the new columns fill.
 - [ ] **(4) PowerShell:** `node scripts/backfill-bill-to-customers.mjs` (dry run — it lists every payer name with its job count). On 2026-10-07 it found **414 jobs, 13 names, 0 companies**: sunrun 212 · SMA 66 · Tesla 34 · APS 31 · Spruce Power 30 · Omnidian 17 · ChargePoint 11 · Sunrun Inc 4 · Qcells 3 · Resi Warranty 2 · Rooftop Solar 2 · Fronius 1 · FTC Solar 1. Create each company (New Customer → tick **Is Company** → the name exactly as listed; case does not matter). "sunrun" and "Sunrun Inc" are two names: one company matches only one of them — fix the other jobs' payer by hand on the job page, or create both. Re-run the dry run until UNMATCHED is what you expect, then `node scripts/backfill-bill-to-customers.mjs --apply` (canary first; writes the lookup only, never an invoice), then step (3)'s `job` sync again.
 - [ ] **(5) harmon-crm `main`** — only after Prompt 2 (the Bill To picker, Is Company on the customer, `customerDisplayName` in TS pinned to `lib/customer-name.fixtures.json`) is reviewed and merged.
-- [ ] **(6) Test on the ZZ customer** (`a1P7y00000AmyXCEAZ`, never a live one): create a company customer **"ZZ Bill-To Co"** (Is Company ticked, a contact First/Last, a mailing address) → on the ZZ customer, New Job → Bill to: **Leasing Partner** → pick "ZZ Bill-To Co" → add a line → Issue invoice → the PDF shows **"Harmon Electric" under the logo**, the company top-left with `Attn:` and its address, the ZZ customer under SERVICE ADDRESS, PAYMENT TERMS Upon receipt and AMOUNT DUE in the box. Void the invoice afterwards and re-seed with `node scripts/create-portal-test-record.mjs --apply`.
+- [ ] **(6) Test on the ZZ customer** (`a1P7y00000Cs8xlEAB`, never a live one): create a company customer **"ZZ Bill-To Co"** (Is Company ticked, a contact First/Last, a mailing address) → on the ZZ customer, New Job → Bill to: **Leasing Partner** → pick "ZZ Bill-To Co" → add a line → Issue invoice → the PDF shows **"Harmon Electric" under the logo**, the company top-left with `Attn:` and its address, the ZZ customer under SERVICE ADDRESS, PAYMENT TERMS Upon receipt and AMOUNT DUE in the box. Void the invoice afterwards and re-seed with `node scripts/create-portal-test-record.mjs --apply`.
 - [ ] **Merge + push `master` in the same pass as the deploy** (CLAUDE.md git rule).
 - [x] *(done 2026-10-07: Solar cherry-picked onto `master` as `4e78ea7`; `display_name_sort` and the solar list both kept in `SORT_ALLOWLIST`, the test lists unioned, the D-081 sort test updated for the composite-aware `parseSort` in `b3d37ee`)* **When Solar is picked back up:** `feature/solar-pipeline` and this branch both edit `SORT_ALLOWLIST` in `lambdas/sundial-sf-query/caller-filters.js` (this one adds `display_name_sort` to `customer`; Solar adds the `solar` list + `SORT_COMPOSITE` and a composite-aware `parseSort`) and the `LIST_PROJECTION` / test files around it — a small, adjacent-lines merge conflict; keep both. `package.json`'s test list conflicts the same way.
 - [ ] Later: pass SERVICE DATE to the job report (`report.js` + the public page) — the model supports it (`serviceDate`), nothing passes it yet.
@@ -1102,7 +1102,7 @@ Design deliverables complete; see `docs/service-workflows.md`, `docs/dispatch-bo
 ## Portal testing hygiene (2026-08-24)
 
 - [x] **Designated portal test record created**: `Sundial_Customer__c`
-      **`a1P7y00000AmyXCEAZ`** — *"ZZ PORTAL TEST — DO NOT USE"*. Rich by design: adder
+      **`a1P7y00000Cs8xlEAB`** — *"ZZ PORTAL TEST — DO NOT USE"*. Rich by design: adder
       prices AND qtys, two adders with no metadata default, NS block 1 with
       material+hours+markup, battery qty 1, and full contract/system data so the commission
       formulas produce real numbers. Baseline 16,387.50 / 3,834.50 / 1.85.
@@ -1113,7 +1113,7 @@ Design deliverables complete; see `docs/service-workflows.md`, `docs/dispatch-bo
 - [ ] **The frontend `record-editing.ts` question is still open.** Doug Malde did NOT
       falsify "sends only changed fields" (7 defaulted currency fields and 4 untouched
       percent fields survived the 22:57:30 save), but he was a weak witness. **Run one
-      single-field save from that branch against `a1P7y00000AmyXCEAZ` and re-read** — that
+      single-field save from that branch against `a1P7y00000Cs8xlEAB` and re-read** — that
       is the test that can actually fail.
 - [ ] **A Solar-side designated record** if/when Solar save testing is needed. Note
       `Sundial_Budget_Recalc_Trigger` fires on Solar writes and publishes a recalc platform
@@ -1664,7 +1664,7 @@ lands only after its server change is verified in prod. Branch per repo per phas
   - [x] **TIM: review + deploy `sundial-user-admin`.** Deployed from `master`
         2026-08-26; verified live by `verify-provisioning-e2e.mjs` (18/18).
   - [ ] **Unrelated pre-existing drift found:** the designated portal test record
-        `a1P7y00000AmyXCEAZ` has `Battery_Qty__c = 4` where the seed script sets `1`,
+        `a1P7y00000Cs8xlEAB` has `Battery_Qty__c = 4` where the seed script sets `1`,
         inflating `Total_Adder_Price__c` to 46,237.50 (baseline 16,387.50) and
         `Commission_Total__c` to −26,015.50. (4−1) × 9,950 = 29,850, exactly the
         delta. Not caused by Phase 0 — the formulas have zero cross-object refs and

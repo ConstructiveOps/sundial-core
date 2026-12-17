@@ -104,7 +104,7 @@ select p.proname,
 --      (Tenant callers see the record; tenant targets pass record_visible_for outright.)
 select count(*) as mentionable_for_tim
   from public.mentionable_users(
-         'customer', 'a1P7y00000AmyXCEAZ',
+         'customer', 'a1P7y00000Cs8xlEAB',
          array(select id from public.profiles where tenant_id = 'a1W7y000007AszBEAS'));
 -- EXPECT: > 0, and specifically every tenant-scope staffer.
 
@@ -121,7 +121,7 @@ select count(*) as must_be_zero
 --      rep's profile id and confirm they are absent from the result.
 select coalesce(string_agg(u::text, ', '), '(none)') as sales_targets_on_solar
   from public.mentionable_users(
-         'solar', 'a1Q7y00000JWmkvEAD',
+         'solar', 'a1Q7y00000LBUbNEAX',
          array(select id from public.profiles
                 where tenant_id = 'a1W7y000007AszBEAS'
                   and access_scope in ('own', 'dealer'))) u;

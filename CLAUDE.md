@@ -489,7 +489,7 @@ record. Never a live customer.**
 
 | | |
 |---|---|
-| **Record** | `Sundial_Customer__c` **`a1P7y00000AmyXCEAZ`** — *"ZZ PORTAL TEST — DO NOT USE"* |
+| **Record** | `Sundial_Customer__c` **`a1P7y00000Cs8xlEAB`** — *"ZZ PORTAL TEST — DO NOT USE"* |
 | **Seed / reset** | `node scripts/create-portal-test-record.mjs --apply` (idempotent re-seed) |
 | **Known baseline** | `Total_Adder_Price__c` **16,387.50** · `Commission_Total__c` **3,834.50** · `Commission_Redline_PPW__c` **1.85** |
 

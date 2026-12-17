@@ -141,16 +141,16 @@ commit;
 select
   public.record_visible_for(
     (select id from public.profiles where email='tim+zz-rep-a1@constructiveoperations.com'),
-    'customer','a1P7y00000AmyXCEAZ')                              as rep_customer,
+    'customer','a1P7y00000Cs8xlEAB')                              as rep_customer,
   public.record_visible_for(
     (select id from public.profiles where email='tim+zz-rep-a1@constructiveoperations.com'),
-    'solar','a1Q7y00000JWmkvEAD')                                 as rep_solar,
+    'solar','a1Q7y00000LBUbNEAX')                                 as rep_solar,
   public.record_visible_for(
     (select id from public.profiles where email='tim+zz-exec@constructiveoperations.com'),
-    'customer','a1P7y00000AmyXCEAZ')                              as exec_customer,
+    'customer','a1P7y00000Cs8xlEAB')                              as exec_customer,
   public.record_visible_for(
     (select id from public.profiles where email='tim+zz-exec@constructiveoperations.com'),
-    'solar','a1Q7y00000JWmkvEAD')                                 as exec_solar;
+    'solar','a1Q7y00000LBUbNEAX')                                 as exec_solar;
 
 -- ---------------------------------------------------------------------------
 -- V2 — the dealer-scope half. zz-mgr-a manages Dealer A, which owns that solar
@@ -161,10 +161,10 @@ select
 select
   public.record_visible_for(
     (select id from public.profiles where email='tim+zz-mgr-a@constructiveoperations.com'),
-    'customer','a1P7y00000AmyXCEAZ')                              as mgr_customer,
+    'customer','a1P7y00000Cs8xlEAB')                              as mgr_customer,
   public.record_visible_for(
     (select id from public.profiles where email='tim+zz-mgr-a@constructiveoperations.com'),
-    'solar','a1Q7y00000JWmkvEAD')                                 as mgr_solar;
+    'solar','a1Q7y00000LBUbNEAX')                                 as mgr_solar;
 
 -- ---------------------------------------------------------------------------
 -- V3 — **TIM ONLY**. READ, as zz-rep-a1's real session.
@@ -200,8 +200,8 @@ begin;
   set local role authenticated;
 
   select auth.uid()                                                     as uid,
-         public.record_visible('customer','a1P7y00000AmyXCEAZ')         as own_customer,
-         public.record_visible('solar','a1Q7y00000JWmkvEAD')            as own_solar;
+         public.record_visible('customer','a1P7y00000Cs8xlEAB')         as own_customer,
+         public.record_visible('solar','a1Q7y00000LBUbNEAX')            as own_solar;
 rollback;
 
 -- ---------------------------------------------------------------------------
@@ -220,7 +220,7 @@ begin;
   set local role authenticated;
 
   insert into public.comments (tenant_id, record_object, record_id, author_id, body)
-  values ('a1W7y000007AszBEAS','solar','a1Q7y00000JWmkvEAD', auth.uid(),
+  values ('a1W7y000007AszBEAS','solar','a1Q7y00000LBUbNEAX', auth.uid(),
           'A11 verification — must be refused')
   returning id;
 rollback;
@@ -245,7 +245,7 @@ begin;
 
   with c as (
     insert into public.comments (tenant_id, record_object, record_id, author_id, body)
-    values ('a1W7y000007AszBEAS','solar','a1Q7y00000JWmkvEAD', auth.uid(),
+    values ('a1W7y000007AszBEAS','solar','a1Q7y00000LBUbNEAX', auth.uid(),
             'A11 verification — staff comment, should SUCCEED')
     returning id
   )
@@ -271,7 +271,7 @@ begin;
   set local role authenticated;
 
   insert into public.comments (tenant_id, record_object, record_id, author_id, body)
-  values ('a1W7y000007AszBEAS','customer','a1P7y00000AmyXCEAZ', auth.uid(),
+  values ('a1W7y000007AszBEAS','customer','a1P7y00000Cs8xlEAB', auth.uid(),
           'A11 verification — customer comment, should SUCCEED')
   returning id;
 rollback;
@@ -289,7 +289,7 @@ begin;
   set local role authenticated;
 
   insert into public.comments (tenant_id, record_object, record_id, author_id, body)
-  values ('a1W7y000007AszBEAS','solar','a1Q7y00000JWmkvEAD', auth.uid(),
+  values ('a1W7y000007AszBEAS','solar','a1Q7y00000LBUbNEAX', auth.uid(),
           'A11 verification — staff on solar, should SUCCEED')
   returning id;
 rollback;

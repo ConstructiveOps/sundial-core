@@ -15,7 +15,7 @@
 //
 // --test-write is the empirical check CLAUDE.md asks for (the integration user cannot read
 // FlowDefinitionView, so the org cannot be ASKED what automation is live): it writes a probe
-// sentence into Description__c on the designated test record `a1P7y00000AmyXCEAZ` — never a live
+// sentence into Description__c on the designated test record `a1P7y00000Cs8xlEAB` — never a live
 // customer — re-reads it at once and again after a pause, reports whether it stuck, then puts
 // the original value back. A value that bounces straight back means a before-save automation on
 // Sundial_Customer__c rewrites the field.
@@ -28,7 +28,7 @@ const TENANT = opts("--tenant")[0];
 const NAMES = opts("--name");
 const IDS = opts("--id");
 const TEST_WRITE = args.includes("--test-write");
-const TEST_RECORD = "a1P7y00000AmyXCEAZ"; // "ZZ PORTAL TEST — DO NOT USE" (CLAUDE.md)
+const TEST_RECORD = "a1P7y00000Cs8xlEAB"; // "ZZ PORTAL TEST — DO NOT USE" (CLAUDE.md)
 const OBJECT = "Sundial_Customer__c";
 
 if (!TENANT || (!NAMES.length && !IDS.length && !TEST_WRITE)) {

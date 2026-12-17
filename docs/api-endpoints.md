@@ -1548,7 +1548,20 @@ is the drill).
 Actions **`dashboards.spend.read`** / **`dashboards.spend.write`** (tenant scope AND Admin /
 Executive — a Manager is 403).
 - `GET` → `200 { year, leadSources: [live Lead_Source__c values], rows: [{ month: "YYYY-MM", leadSource, amount, notes, updatedAt }] }` (year defaults to this year).
-- `PUT { year, rows: [{ month: "YYYY-MM" | "YYYY-MM-01", leadSource, amount, notes? }] }` REPLACES that year's grid (a row it no longer names is deleted) through `sundial_marketing_spend_put` → `200 { year, rows, upserted, deleted }` (unchanged rows are not rewritten). 400 codes: `BAD_YEAR`, `BAD_ROWS` (≤ 2,400), `BAD_ROW`, `BAD_MONTH` (a month of that year), `UNKNOWN_LEAD_SOURCE` (a live picklist value, or one the year already holds), `BAD_AMOUNT` (0 ≤ amount < 10^10), `BAD_NOTES` (≤ 500), `DUPLICATE_ROW`. Nothing is written on any 400.
+- `PUT { year, rows: [{ month: "YYYY-MM" | "YYYY-MM-01", leadSource, amount, notes? }] }` REPLACES that year's grid (a row it no longer names is deleted) through `sundial_marketing_spend_put` → `200 { year, rows, upserted, deleted }`. **Every field after `year` is a COUNT, never the saved rows** — re-read them with `GET`:
+  - `rows` — how many rows the request sent, i.e. how many the year holds now;
+  - `upserted` — how many of those were inserted or changed (a row sent with the same amount and notes it already had is not rewritten and not counted);
+  - `deleted` — how many rows the year held that the request no longer names.
+
+  ```json
+  PUT  { "year": 2026, "rows": [ { "month": "2026-01", "leadSource": "Website", "amount": 1200 },
+                                 { "month": "2026-01", "leadSource": "Referral", "amount": 300, "notes": "flyers" },
+                                 { "month": "2026-02", "leadSource": "Website", "amount": 1100 } ] }
+  200  { "year": 2026, "rows": 3, "upserted": 1, "deleted": 2 }
+  ```
+  (Here the year held five rows: the two January rows unchanged, February's Website amount changed, and two rows the grid dropped.)
+
+  400 codes: `BAD_YEAR`, `BAD_ROWS` (≤ 2,400), `BAD_ROW`, `BAD_MONTH` (a month of that year), `UNKNOWN_LEAD_SOURCE` (a live picklist value, or one the year already holds), `BAD_AMOUNT` (0 ≤ amount < 10^10), `BAD_NOTES` (≤ 500), `DUPLICATE_ROW`. Nothing is written on any 400.
 
 ## Service module — estimates, jobs, price book (D-072) — `sundial-service-estimate`
 

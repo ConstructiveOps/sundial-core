@@ -7,20 +7,21 @@
 //
 // A. Access: zz-exec / zz-admin / zz-manager read their dashboard; zz-rep-a1 (Sales Rep),
 //    zz-mgr-a (Sales Dealer) and zz-tech are 403. Marketing spend: Admin / Executive only.
-// B. Resolution: the three office users land on the Executive overview by ACCESS LEVEL (they
-//    have no department); a temporary USER override (a Supabase row this script adds and
-//    removes) moves one to another dashboard.
+// B. Resolution: zz-admin lands on the Executive overview by ACCESS LEVEL (no department);
+//    zz-manager → Service and zz-exec → Sales by the USER overrides scripts/seed-dashboards.mjs
+//    keeps for the portal's test coverage (2026-12-17).
 // C. Field permissions: the Manager's gross margin and cost per lead are "not available"
-//    (GATED); the Executive's are never GATED.
+//    (GATED); the Executive's / Admin's are never GATED.
 // D. Periods: last month, QTD, YTD, custom; a bad custom period is 400.
-// E. The numbers are the engine's: the Executive overview's Service revenue equals a
-//    /reports/run of the same definition.
+// E. The numbers are the engine's: the Service dashboard's revenue equals a /reports/run of
+//    the same definition; every Service widget's drill runs.
 // F. Marketing spend round trip in the year 2001 (no live period reads it), then emptied.
-// G. Timing: the Executive overview, five runs — printed for PROGRESS.
+// G. Timing: the Executive overview (zz-admin), five runs — printed for PROGRESS.
 //
 // Writes: Supabase only — temporary sundial_dashboard_assignments rows for ZZ users
-// (created_by "verify-dashboards", removed at the end, also on failure) and the 2001 spend
-// grid (emptied at the end). Never Salesforce. Never prints a value from a widget.
+// (created_by "verify-dashboards", removed at the end, also on failure), a seeded ZZ override
+// re-pointed for a moment (put back at the end; a re-seed also puts it back) and the 2001
+// spend grid (emptied at the end). Never Salesforce. Never prints a value from a widget.
 
 import { loadTestPasswords, loginAsTestUser } from "./portal-login.mjs";
 import { getSupabaseClient } from "../lib/supabase.js";
@@ -70,26 +71,51 @@ for (const slug of OFFICE) {
 const tenantId = (await api(tokens.exec, "GET", "/auth/me")).body?.tenant?.clientId;
 
 const sb = await getSupabaseClient();
+const SEED_ACTOR = "seed-dashboards";
 const tempAssignments = [];
+const reseat = new Map(); // seeded ZZ override id → { dashboard_id, updated_by } to put back
+const overrides = {};
 async function override(slug, dashboardName) {
   const { data: d, error } = await sb.from("sundial_dashboards").select("id").eq("client_sf_id", tenantId).eq("name", dashboardName).maybeSingle();
   if (error || !d) throw new Error(`no dashboard ${dashboardName} — run scripts/seed-dashboards.mjs --apply first`);
-  const { data: existing } = await sb.from("sundial_dashboard_assignments").select("id, created_by").eq("client_sf_id", tenantId).eq("kind", "user").eq("value", userIds[slug]).maybeSingle();
-  if (existing && existing.created_by !== ACTOR) throw new Error(`zz-${slug} already has a user assignment not made by this script — not touching it`);
+  const { data: existing } = await sb.from("sundial_dashboard_assignments").select("id, created_by, updated_by, dashboard_id").eq("client_sf_id", tenantId).eq("kind", "user").eq("value", userIds[slug]).maybeSingle();
+  if (existing && existing.created_by === SEED_ACTOR) {
+    // The seed's own ZZ override (portal test coverage): re-point it for now, put it back at the end.
+    if (!reseat.has(existing.id)) reseat.set(existing.id, { dashboard_id: existing.dashboard_id, updated_by: existing.updated_by });
+    const { error: e1 } = await sb.from("sundial_dashboard_assignments").update({ dashboard_id: d.id, updated_by: ACTOR }).eq("id", existing.id).eq("created_by", SEED_ACTOR);
+    if (e1) throw new Error(e1.message);
+    overrides[slug] = { id: existing.id, seeded: true };
+    return;
+  }
+  if (existing && existing.created_by !== ACTOR) throw new Error(`zz-${slug} already has a user assignment not made by this script or the seed — not touching it`);
   const { data, error: e2 } = await sb.from("sundial_dashboard_assignments").upsert(
     { client_sf_id: tenantId, kind: "user", value: userIds[slug], dashboard_id: d.id, created_by: ACTOR, updated_by: ACTOR },
     { onConflict: "client_sf_id,kind,value" },
   ).select("id").single();
   if (e2) throw new Error(e2.message);
   tempAssignments.push(data.id);
-  overrides[slug] = data.id;
+  overrides[slug] = { id: data.id, seeded: false };
 }
-const overrides = {};
+async function putBack(id) {
+  const { error } = await sb.from("sundial_dashboard_assignments").update(reseat.get(id)).eq("id", id).eq("created_by", SEED_ACTOR);
+  if (error) throw new Error(error.message);
+  reseat.delete(id);
+}
 async function removeOverride(slug) {
-  const { error } = await sb.from("sundial_dashboard_assignments").delete().eq("id", overrides[slug]).eq("created_by", ACTOR);
+  const o = overrides[slug];
+  if (o.seeded) return putBack(o.id);
+  const { error } = await sb.from("sundial_dashboard_assignments").delete().eq("id", o.id).eq("created_by", ACTOR);
   if (error) throw new Error(error.message);
 }
 async function cleanUp() {
+  for (const id of [...reseat.keys()]) {
+    try {
+      await putBack(id);
+      console.log("cleanup: put a seeded ZZ override back");
+    } catch (e) {
+      console.log(`cleanup FAILED: ${e.message} — run scripts/seed-dashboards.mjs --apply to restore it`);
+    }
+  }
   if (tempAssignments.length) {
     const { error } = await sb.from("sundial_dashboard_assignments").delete().in("id", tempAssignments).eq("created_by", ACTOR);
     console.log(error ? `cleanup FAILED: ${error.message}` : `cleanup: removed ${tempAssignments.length} temporary assignment(s)`);
@@ -118,35 +144,40 @@ try {
 
   // --- B ------------------------------------------------------------------------------------
   console.log("\n== B. Resolution ==");
-  for (const slug of OFFICE) {
+  const resolved = {};
+  for (const [slug, name, by] of [["admin", "Executive overview", "access_level"], ["manager", "Service", "user"], ["exec", "Sales", "user"]]) {
     const r = await api(tokens[slug], "GET", "/dashboards/me");
-    check(`zz-${slug} → Executive overview by access level`, r.body?.dashboard?.name === "Executive overview" && r.body?.dashboard?.resolvedBy === "access_level",
+    resolved[slug] = r;
+    check(`zz-${slug} → ${name} by ${by === "user" ? "its seeded user override" : "access level"}`, r.body?.dashboard?.name === name && r.body?.dashboard?.resolvedBy === by,
       `${r.body?.dashboard?.name ?? r.body?.reason} / ${r.body?.dashboard?.resolvedBy ?? "-"}`);
   }
-  await override("manager", "Sales");
-  await override("admin", "Sales");
-  await override("exec", "Service");
-  const mSales = await api(tokens.manager, "GET", "/dashboards/me");
-  check("zz-manager with a user override → Sales (resolvedBy user)", mSales.body?.dashboard?.name === "Sales" && mSales.body?.dashboard?.resolvedBy === "user", mSales.body?.dashboard?.name);
 
   // --- C ------------------------------------------------------------------------------------
   console.log("\n== C. Field permissions ==");
-  const cpl = widget(mSales, "sales.cost_per_lead");
-  check("zz-manager: cost per lead is not available (GATED)", cpl?.status === "not_available" && cpl?.code === "GATED", `${cpl?.status} ${cpl?.code ?? ""}`);
-  const aSales = await api(tokens.admin, "GET", "/dashboards/me");
-  const acpl = widget(aSales, "sales.cost_per_lead");
-  check("zz-admin: cost per lead is never GATED", acpl && acpl.code !== "GATED", `${acpl?.status} ${acpl?.code ?? ""}`);
-  // Back to the overview (override removed) for the Manager's gross margin.
-  await removeOverride("manager");
-  const mgrMargin = widget(await api(tokens.manager, "GET", "/dashboards/me"), "service.gross_margin");
+  // The Manager's own (seeded) Service dashboard: gross margin is gated, its drill has no cost.
+  const mgrMargin = widget(resolved.manager, "service.gross_margin");
   check("zz-manager: gross margin is not available (GATED)", mgrMargin?.status === "not_available" && mgrMargin?.code === "GATED", `${mgrMargin?.status} ${mgrMargin?.code ?? ""}`);
   check("zz-manager: the margin drill carries no cost column", !!mgrMargin?.drill && !mgrMargin.drill.definition.columns.some((c) => c.includes("_cost")));
-  const mCommercial = (await api(tokens.manager, "GET", "/dashboards/me")).body?.widgets?.find((w) => w.metricKey === "commercial.placeholder");
-  check("a placeholder widget has no drill", mCommercial && mCommercial.drill === undefined);
-  const eService = await api(tokens.exec, "GET", "/dashboards/me");
-  check("zz-exec with a user override → Service", eService.body?.dashboard?.name === "Service", eService.body?.dashboard?.name);
+  // The Executive's own (seeded) Sales dashboard: cost per lead is never gated.
+  const ecpl = widget(resolved.exec, "sales.cost_per_lead");
+  check("zz-exec: cost per lead is never GATED", ecpl && ecpl.code !== "GATED", `${ecpl?.status} ${ecpl?.code ?? ""}`);
+  const aCommercial = widget(resolved.admin, "commercial.placeholder");
+  check("a placeholder widget has no drill", aCommercial && aCommercial.drill === undefined);
+  // The Manager on Sales for a moment (its seeded override re-pointed, then put back).
+  await override("manager", "Sales");
+  const mSales = await api(tokens.manager, "GET", "/dashboards/me");
+  check("zz-manager re-pointed → Sales (resolvedBy user)", mSales.body?.dashboard?.name === "Sales" && mSales.body?.dashboard?.resolvedBy === "user", mSales.body?.dashboard?.name);
+  const cpl = widget(mSales, "sales.cost_per_lead");
+  check("zz-manager: cost per lead is not available (GATED)", cpl?.status === "not_available" && cpl?.code === "GATED", `${cpl?.status} ${cpl?.code ?? ""}`);
+  await removeOverride("manager");
+  const mBack = await api(tokens.manager, "GET", "/dashboards/me");
+  check("zz-manager is back on Service", mBack.body?.dashboard?.name === "Service", mBack.body?.dashboard?.name);
+  // The Admin on Service for the rest of the run (a temporary override, removed at the end).
+  await override("admin", "Service");
+  const eService = await api(tokens.admin, "GET", "/dashboards/me");
+  check("zz-admin with a temporary user override → Service", eService.body?.dashboard?.name === "Service", eService.body?.dashboard?.name);
   const em = widget(eService, "service.gross_margin");
-  check("zz-exec: gross margin is never GATED", em && em.code !== "GATED", `${em?.status} ${em?.code ?? ""}`);
+  check("zz-admin: gross margin is never GATED", em && em.code !== "GATED", `${em?.status} ${em?.code ?? ""}`);
   for (const w of eService.body?.widgets ?? []) console.log(`      ${w.metricKey.padEnd(28)} ${w.status}${w.code ? ` ${w.code}` : ""} (${w.ms ?? "-"} ms)`);
   check("Service: every widget answered ok or not available — none errored", (eService.body?.widgets ?? []).every((w) => w.status === "ok" || (w.code && w.code !== "ERROR" && w.code !== "TIMED_OUT")));
 
@@ -162,7 +193,7 @@ try {
   // --- E ------------------------------------------------------------------------------------
   console.log("\n== E. The engine's numbers ==");
   const rev = widget(eService, "service.revenue");
-  const run = await api(tokens.exec, "POST", "/reports/run", {
+  const run = await api(tokens.admin, "POST", "/reports/run", {
     type: "invoices_payments",
     aggregates: [{ fn: "sum", field: "invoice.total" }],
     filters: [{ field: "invoice.invoice_date", op: "between", value: [rev.period.from, rev.period.to] }, { field: "invoice.status", op: "neq", value: "Void" }],
@@ -170,11 +201,11 @@ try {
   const ref = Math.round(Number(run.body?.aggregates?.[0]?.value ?? 0) * 100) / 100;
   check("Service revenue = /reports/run of the same definition", rev?.status === "ok" && rev.data.value === ref, rev?.status === "ok" ? (rev.data.value === ref ? "equal" : "differs") : rev?.code);
   // Drill links: every metric widget but a placeholder has one, and it runs as the viewer.
-  const drillRun = await api(tokens.exec, "POST", "/reports/run", rev?.drill?.definition);
+  const drillRun = await api(tokens.admin, "POST", "/reports/run", rev?.drill?.definition);
   const drillTotal = Math.round(Number(drillRun.body?.aggregates?.find((a) => a.field === "sum_invoice_total")?.value ?? NaN) * 100) / 100;
   check("the revenue widget's drill runs and its total is the figure", drillRun.status === 200 && drillTotal === rev?.data?.value, `${drillRun.status} ${drillTotal === rev?.data?.value ? "equal" : "differs"}`);
   for (const w of eService.body?.widgets ?? []) {
-    const r = await api(tokens.exec, "POST", "/reports/run", w.drill?.definition);
+    const r = await api(tokens.admin, "POST", "/reports/run", w.drill?.definition);
     check(`drill ${w.metricKey} → /reports/run 200`, !!w.drill && r.status === 200, `${r.status} ${r.body?.code ?? ""}`);
   }
 
@@ -198,14 +229,18 @@ try {
 }
 
 // --- G ------------------------------------------------------------------------------------
-console.log("\n== G. Executive overview timing (zz-exec, MTD) ==");
+console.log("\n== G. Executive overview timing (zz-admin, MTD) ==");
 const times = [];
 let last;
 for (let i = 0; i < 5; i++) {
-  last = await api(tokens.exec, "GET", "/dashboards/me");
+  last = await api(tokens.admin, "GET", "/dashboards/me");
   times.push(last.ms);
 }
-check("zz-exec is back on the Executive overview", last.body?.dashboard?.name === "Executive overview", last.body?.dashboard?.name);
+check("zz-admin is back on the Executive overview", last.body?.dashboard?.name === "Executive overview", last.body?.dashboard?.name);
+for (const [slug, name] of [["manager", "Service"], ["exec", "Sales"]]) {
+  const r = await api(tokens[slug], "GET", "/dashboards/me");
+  check(`zz-${slug} is still on ${name} (seeded override intact)`, r.body?.dashboard?.name === name, r.body?.dashboard?.name);
+}
 const sorted = [...times].sort((a, b) => a - b);
 console.log(`  round trips (ms): ${times.join(", ")} — median ${sorted[2]}, first ${times[0]}`);
 for (const w of last.body?.widgets ?? []) console.log(`      ${w.metricKey.padEnd(28)} ${w.status}${w.code ? ` ${w.code}` : ""} (${w.ms ?? "-"} ms)`);

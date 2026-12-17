@@ -41,6 +41,8 @@ test("who gets what: office levels → Executive overview; Service and Residenti
     ["Paige King", "a1O7y00000sTY2PEAW", "Executive overview"],
     ["Ralph Romano", "a1O7y00000r889yEAA", "Sales"],
     ["Julie King", "a1O7y00000sduxhEAA", "Executive overview"],
+    ["ZZ Manager One (zz-manager)", "a1O7y00000tT2tBEAS", "Service"],
+    ["ZZ Exec One (zz-exec)", "a1O7y00000sfFDhEAM", "Sales"],
   ]);
   assert.deepEqual(TENANTS["conops-demo"].users, []);
 });
@@ -49,9 +51,9 @@ test("plan: an empty tenant gets everything; an applied one nothing; a moved ass
   const first = planTenant(TENANTS.harmon, EMPTY);
   assert.deepEqual(first.createDashboards, DASHBOARDS.map((d) => d.name));
   assert.deepEqual(first.replaceWidgets, DASHBOARDS.map((d) => d.name));
-  assert.equal(first.upsertAssignments.length, 9);
+  assert.equal(first.upsertAssignments.length, 11);
   const done = applied(TENANTS.harmon);
-  assert.deepEqual(planTenant(TENANTS.harmon, done), { createDashboards: [], updateDashboards: [], replaceWidgets: [], upsertAssignments: [], unchangedAssignments: 9 });
+  assert.deepEqual(planTenant(TENANTS.harmon, done), { createDashboards: [], updateDashboards: [], replaceWidgets: [], upsertAssignments: [], unchangedAssignments: 11 });
   // widget order in the database does not matter
   assert.equal(planTenant(TENANTS.harmon, { ...done, widgets: [...done.widgets].reverse() }).replaceWidgets.length, 0);
   // a widget moved by hand, an assignment pointed elsewhere, a deactivated dashboard

@@ -348,6 +348,7 @@ At Sonnet 5.5 prices ($2 / $10 per million in / out, $0.10 cache read, $4 cache 
 | Department Residential Solar | Residential |
 | Harmon: Dan King, Paige King, Julie King (user) | Executive overview |
 | Harmon: Ralph Romano (user) | Sales |
+| Harmon: ZZ test users — zz-manager → Service, zz-exec → Sales (user; the portal's test coverage, 2026-12-17) | Service / Sales |
 
 **Periods** `mtd` (default) · `last_month` · `qtd` · `ytd` · `custom&from&to` (≤ 3 years), Arizona dates. **Comparison** per widget: `previous_period` (MTD = the same days of last month; last month = the month before; QTD = the same calendar day three months back; YTD = the same days last year; custom = the equal span before), `last_month`, `same_period_last_year`, `none`.
 

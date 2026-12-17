@@ -34,6 +34,11 @@ export const TENANTS = Object.freeze({
       // Executive / Residential Solar, so without these the department would give them Residential).
       { id: "a1O7y00000r889yEAA", who: "Ralph Romano", dashboard: "Sales" },
       { id: "a1O7y00000sduxhEAA", who: "Julie King", dashboard: "Executive overview" },
+      // Tim, 2026-12-17: the portal's test coverage. ZZ TEST users only (CLAUDE.md), so the
+      // Dashboard page can be exercised on Service and Sales without a live user's login.
+      // scripts/verify-dashboards.mjs relies on these and puts them back if it moves one.
+      { id: "a1O7y00000tT2tBEAS", who: "ZZ Manager One (zz-manager)", dashboard: "Service" },
+      { id: "a1O7y00000sfFDhEAM", who: "ZZ Exec One (zz-exec)", dashboard: "Sales" },
     ],
   },
   "conops-demo": { clientSfId: "a1W7y000008UvsHEAS", users: [] },

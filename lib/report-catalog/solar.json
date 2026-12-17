@@ -793,7 +793,8 @@
         "Credit Human",
         "LightReach",
         "Participate Prepaid Lease – Cash",
-        "Participate Prepaid Lease - Financed"
+        "Participate Prepaid Lease - Financed",
+        "APS – ASC"
       ]
     },
     {
@@ -831,7 +832,10 @@
       "picklistValues": [
         "LightReach",
         "Participate Prepaid - Cash",
-        "Participate Prepaid - Credit Human"
+        "Participate Prepaid - Credit Human",
+        "APS – ASC",
+        "APS_SR",
+        "APS_SC"
       ]
     },
     {

@@ -284,6 +284,7 @@ const LIST_PROJECTION_SOURCES = {
     ],
     "D-081 amendment 2: who pays the estimate (harmon-crm Prompt B)": ["bill_to_type", "bill_to_customer_sf_id", "bill_to_name"],
     "2026-12-08: the Customer/Partner approvals column + filter": ["approval_method", "approved_at"],
+    "2026-12-17 (D-072 am. 23): First / Second Follow-Up board columns": ["reminder_1_sent_at", "reminder_2_sent_at", "last_viewed_at"],
   },
   serviceinvoice: {
     "pages/service/ServiceInvoicesPage.tsx": [

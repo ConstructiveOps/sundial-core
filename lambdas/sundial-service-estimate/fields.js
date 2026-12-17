@@ -20,4 +20,7 @@ export const ESTIMATE_SELECT =
   // Internal_Notes__c: the office's notes (2026-10-02: on the estimate page under Scope summary; never on the customer's document)
   "Internal_Notes__c, " +
   // Who pays (D-081 amendment 2, 2026-10-16): the job's rule on the estimate; the name derived.
-  "Bill_To_Type__c, Bill_To_Customer__c, Bill_To_Name__c";
+  "Bill_To_Type__c, Bill_To_Customer__c, Bill_To_Name__c, " +
+  // The office's follow-ups (D-072 am. 23, 2026-12-17): stamped by a send with followUp 1 / 2;
+  // the Estimates board's First / Second Follow-Up columns come from them, never from Status__c.
+  "Reminder_1_Sent_At__c, Reminder_2_Sent_At__c";

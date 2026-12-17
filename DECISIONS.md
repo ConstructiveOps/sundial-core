@@ -4256,3 +4256,37 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 6. **Customer fields are not locked once a project exists** (an idea from the meeting). The form writes both records, and the project copy is the one staff edit, so locking would only block a correction on the Customer.
 
 **Consequences.** New route pair and a rule to wire (`scripts/wire-wifi-form.ps1`); `sundial-service-public` now sends email (SES settings + `ses:SendEmail` on its role). The page lives in conops-web (`src/pages/sundial/wifi.astro`).
+
+## D-074 amendment 6 (2026-12-17): partner and Internal work orders never ring the Service intake bells; Ellen and Yvonne opt in
+
+**Context.**
+- **Paige's definition (2026-12-15).** "New Service intakes" covers new requests from the intake questions or the website, for new and existing customers. Beth, Ellen and Yvonne should get it and manage it in their own settings. Internally created work orders and partner work orders (the APS batch) must never ring it.
+- **What tells a partner job apart** (30 days to 2026-12-17, read-only): every New Job popup job says Intake Channel "Phone" (the popup's default; "Leasing Company" has never been used), so the channel cannot tell them apart. The Bill To TYPE can: 145 Leasing Partner, 15 Other, 8 Internal Warranty, 1 Manufacturer, 26 Customer. APS is filed under both Leasing Partner and Other, so a payer's name cannot be the rule either.
+- **Rule A was already silent for them in practice** (0 of 169 partner / warranty jobs had an intake answer; under 7fcc4a5 no partner job rang) — by habit, not by rule. One Leasing Partner job in 30 days created an unassigned customer and would have rung "New Service customers".
+
+**Decision.**
+1. **"New Service intakes" rings only when** the request saved at least one intake answer **and** the Bill To type is Customer or there is no Bill To (Add to Service, the website, an estimate with no payer picked). Any other type — Leasing Partner, Other, Manufacturer, Internal Warranty, or a future one — is a partner work order: `SKIP("partner_work_order")`. Manufacturer is silent too (Tim, 2026-12-17).
+2. **"New Service customers" skips partner work orders too** (same rule): a partner job that creates a customer is silent.
+3. **"Came in by" = Internal** (`Intake_Channel__c = "Internal"`, added in Setup by Tim 2026-12-17) is the office's own follow-up: "New Service intakes" skips it (`SKIP("internal_work_order")`). "New Service customers" still considers it (an Internal job almost never creates a customer).
+4. **One home:** `lib/service-intake-alerts.js` (`isPartnerWorkOrder`, `PARTNER_BILL_TO_TYPES`, `INTERNAL_INTAKE_CHANNEL`, `NOT_AN_INTAKE`). The estimate Lambda passes the job's / estimate's own `Bill_To_Type__c` and the job's `Intake_Channel__c`. Create Job from an estimate never rings (unchanged); sundial-sf-update's customer-page bells have no Bill To.
+5. **Ellen Lindner and Yvonne Bucklew** get both switches turned ON by a one-time `notify_prefs` update (`sql/2026-12-15_intake_bells_ellen_yvonne.sql`, run by Tim after the deploy) — the same write their own Settings click makes. Their departments are not changed. Beth Butts is already in the default audience. Defaults are unchanged.
+
+**Consequences.** 30-day replay: 64 bells under the final rule, the same 64 as rule A (61 Add to Service / New Customer, 2 estimates, 1 job), 0 partner. Redeploy every Lambda that bundles `lib/service-intake-alerts.js` (sundial-service-estimate, sundial-sf-update, sundial-notify). harmon-crm adds "Internal" to the popup's "Came in by" list.
+
+## D-072 amendment 23 (2026-12-17): estimate follow-ups are two dates, never a status; the send box takes a message
+
+**Context.**
+- Paige wants "First Follow-Up" and "Second Follow-Up" columns on the Service Estimates board after Sent, and a message she can type on a send or resend.
+- The board's columns are `Status__c` values. A new status would break three things: the hosted page only accepts Sent / Viewed / Draft (`canAccept`), stored totals cover only Sent / Viewed / Approved / Invoiced (an estimate in a new status would re-price live), and opening the page flips Sent → Viewed.
+- `Reminder_1_Sent_At__c` / `Reminder_2_Sent_At__c` were deployed for the planned +3 / +5 day reminders (discovery 2026-09-01) and never written by anything (0 of 982 estimates). Tim relabeled them "First Follow-Up Sent At" / "Second Follow-Up Sent At" (2026-12-17).
+
+**Decision.**
+1. **The columns come from the two dates; the status never changes for a follow-up.** A Sent or Viewed estimate with the second date is in Second Follow-Up; with only the first, First Follow-Up; otherwise its status column. Board order: Draft, Sent, First Follow-Up, Second Follow-Up, Viewed, Approved, …
+2. **The send box records a follow-up:** `POST /service/estimates/{id}/send` takes `followUp: 1 | 2` (the portal's tickbox, unticked by default, shown only on Sent / Viewed). The date is stamped in the same Salesforce write as the send. `via: Manual` records a phone follow-up without sending (it still bumps the version, like every send).
+   - Not Sent / Viewed → `409 FOLLOW_UP_NOT_SENT`. Out of order or already done → `409 FOLLOW_UP_ORDER`. Anything but 1 / 2 → `400 FOLLOW_UP_INVALID`. All refused before anything is recorded.
+   - A resend with a message and no tick does not move the estimate.
+3. **The message:** optional `message`, at most 500 characters (`400 MESSAGE_TOO_LONG`, never cut). In the email it is its own paragraphs between "Hello {name}," and "Your estimate … is ready" (unlike the job / photo report, where it replaces the lead — here the lead carries the number, amount and button). In the text it is the message, a blank line, then the whole link line. Blank or spaces = today's email and text byte for byte.
+4. **Recorded** on the Version_Log entry (`followUp`, `message` — only when used) and on the `estimate_sent` activity row.
+5. **Hand to Sales is not built.** The Second Follow-Up column is the hand-off queue for now; who receives a hand-off (Harmon's reps or Nonstop's drip) is Paige's call (TASKS).
+
+**Consequences.** No Setup, no package, no new route. `fields.js` (shared with the public Lambda) reads both dates; the Estimates list projection carries them plus `last_viewed_at`. The report catalog and glossary are regenerated (labels from the field workbook). Deploy sundial-service-estimate, sundial-service-public (shares `fields.js`), sundial-sf-query, sundial-reports.

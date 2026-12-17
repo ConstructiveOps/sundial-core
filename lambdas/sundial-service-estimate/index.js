@@ -109,7 +109,7 @@ import { renderPhotoReportPdf as realRenderPhotoReportPdf } from "../../lib/phot
 import { resizeJpegForReport as realResizeJpegForReport, ORIENTATION_HEAD_BYTES } from "../../lib/image-resize.js";
 import { createSmsSender } from "../../lib/sms-send.js";
 import { createNotifier } from "../../lib/notify.js";
-import { alertAssigned, alertNewIntake, alertUnassignedCustomer } from "../../lib/service-intake-alerts.js";
+import { alertAssigned, alertNewIntake, alertUnassignedCustomer, NOT_AN_INTAKE } from "../../lib/service-intake-alerts.js";
 // 2026-10-22: the customer's feed gets the server's own intake / assignment lines (D-084);
 // a new follow-up date ticks Follow-up needed.
 import { commentOnCustomerWrite, userDisplayName } from "../../lib/intake-comment.js";
@@ -281,24 +281,71 @@ const CUSTOMER_EMAIL_SELECT = "Id, Primary_Email__c, Name";
 // needs the address and the "Attn:" contact), so one read serves both.
 const RECIPIENT_RECORD_SELECT = `${BILL_TO_CUSTOMER_SELECT}, Primary_Email__c, Primary_Phone__c`;
 
-/** Plain, deliverable email — the link is the point; the document lives on the page. */
-/** The text that carries the estimate link (D-072 amendment 12) — one short SMS. */
-export function buildEstimateText({ est, total, url, brandName }) {
+/**
+ * The office's own words on a send (D-072 am. 23, 2026-12-17): optional, at most
+ * ESTIMATE_MESSAGE_MAX characters, never silently cut. Blank / spaces only = no message, and the
+ * email and text are exactly what they were before the message existed.
+ */
+export const ESTIMATE_MESSAGE_MAX = 500;
+export function estimateMessageFrom(body) {
+  const raw = body?.message;
+  if (raw === undefined || raw === null) return { ok: true, message: null };
+  if (typeof raw !== "string") return { ok: false, code: "MESSAGE_INVALID", message: "message must be text." };
+  const m = raw.replace(/\r\n?/g, "\n").trim();
+  if (!m) return { ok: true, message: null };
+  if (m.length > ESTIMATE_MESSAGE_MAX) return { ok: false, code: "MESSAGE_TOO_LONG", message: `The message is ${m.length} characters; the most is ${ESTIMATE_MESSAGE_MAX}.` };
+  return { ok: true, message: m };
+}
+
+/**
+ * The follow-up a send counts as (D-072 am. 23): 1 or 2, else none. Only a Sent / Viewed estimate
+ * can take one (409 FOLLOW_UP_NOT_SENT), in order and once each (409 FOLLOW_UP_ORDER). The
+ * stamp is Reminder_1/2_Sent_At__c ("First / Second Follow-Up Sent At"); Status__c never changes
+ * for it — the board derives its columns from the two dates.
+ */
+export const FOLLOW_UP_STATUSES = Object.freeze(["Sent", "Viewed"]);
+export const FOLLOW_UP_FIELDS = Object.freeze({ 1: "Reminder_1_Sent_At__c", 2: "Reminder_2_Sent_At__c" });
+export function followUpFrom(body, est) {
+  const raw = body?.followUp;
+  if (raw === undefined || raw === null || raw === false || raw === 0 || raw === "" || raw === "0") return { ok: true, step: null };
+  const step = Number(raw);
+  if (step !== 1 && step !== 2) return { ok: false, status: 400, code: "FOLLOW_UP_INVALID", message: "followUp must be 1 or 2." };
+  if (!FOLLOW_UP_STATUSES.includes(est?.Status__c)) {
+    return { ok: false, status: 409, code: "FOLLOW_UP_NOT_SENT", message: `Only a Sent or Viewed estimate takes a follow-up; this one is ${est?.Status__c || "blank"}.` };
+  }
+  const first = !!est?.Reminder_1_Sent_At__c;
+  const second = !!est?.Reminder_2_Sent_At__c;
+  if (step === 1 && first) return { ok: false, status: 409, code: "FOLLOW_UP_ORDER", message: "The first follow-up is already recorded." };
+  if (step === 2 && !first) return { ok: false, status: 409, code: "FOLLOW_UP_ORDER", message: "Record the first follow-up before the second." };
+  if (step === 2 && second) return { ok: false, status: 409, code: "FOLLOW_UP_ORDER", message: "The second follow-up is already recorded." };
+  return { ok: true, step };
+}
+
+/** The text that carries the estimate link (D-072 amendment 12) — one short SMS. With the
+ * office's message (am. 23) the message comes first, a blank line, then the link line whole. */
+export function buildEstimateText({ est, total, url, brandName, message = null }) {
   const number = est?.Name || "your estimate";
   const who = brandName ? ` from ${brandName}` : "";
   const money = Number.isFinite(Number(total)) && total !== null ? ` (${Number(total).toLocaleString("en-US", { style: "currency", currency: "USD" })})` : "";
-  return `Your estimate ${number}${who}${money} is ready to view and approve: ${url}`.slice(0, 1600);
+  const line = `Your estimate ${number}${who}${money} is ready to view and approve: ${url}`;
+  const m = typeof message === "string" ? message.trim() : "";
+  if (!m) return line.slice(0, 1600); // exactly today's text
+  return `${m}\n\n${line}`; // the message is ≤ 500, so the link line is never cut
 }
 
-export function buildEstimateEmail({ est, total, url, brandName, validUntil, cardOnFile = false }) {
+/** Plain, deliverable email — the link is the point; the document lives on the page. The
+ * office's message (am. 23) sits between the greeting and the estimate line; blank = unchanged. */
+export function buildEstimateEmail({ est, total, url, brandName, validUntil, cardOnFile = false, message = null }) {
   const number = est.Name || "Estimate";
   const who = brandName ? ` from ${brandName}` : "";
   const money = Number.isFinite(Number(total)) ? Number(total).toLocaleString("en-US", { style: "currency", currency: "USD" }) : "";
   const subject = `Your estimate ${number}${who}${money ? ` — ${money}` : ""}`;
   const validLine = validUntil ? `This estimate is valid through ${validUntil}.` : "";
+  const m = typeof message === "string" ? message.trim() : "";
   const text = [
     `Hello${est.Customer_Name_at_Creation__c ? ` ${est.Customer_Name_at_Creation__c}` : ""},`,
     "",
+    ...(m ? [m, ""] : []),
     `Your estimate ${number}${who} is ready${money ? ` (${money})` : ""}.`,
     `View and approve it here: ${url}`,
     "",
@@ -307,9 +354,11 @@ export function buildEstimateEmail({ est, total, url, brandName, validUntil, car
     "Approving lets us get the work scheduled. Questions? Just reply to this email.",
   ].filter((l) => l !== null && l !== "").join("\n");
   const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  // One <p> per line of the message, escaped; no message = no block at all.
+  const messageHtml = m ? m.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join("\n  ") + "\n  " : "";
   const html = `<div style="font:15px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#18181b;max-width:560px">
   <p>Hello${est.Customer_Name_at_Creation__c ? ` ${esc(est.Customer_Name_at_Creation__c)}` : ""},</p>
-  <p>Your estimate <strong>${esc(number)}</strong>${esc(who)} is ready${money ? ` (<strong>${esc(money)}</strong>)` : ""}.</p>
+  ${messageHtml}<p>Your estimate <strong>${esc(number)}</strong>${esc(who)} is ready${money ? ` (<strong>${esc(money)}</strong>)` : ""}.</p>
   <p style="margin:24px 0"><a href="${esc(url)}" style="background:#1F3864;color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;display:inline-block">View and approve your estimate</a></p>
   ${validLine ? `<p style="color:#52525b">${esc(validLine)}</p>` : ""}
   ${cardOnFile ? "" : `<p style="color:#52525b">On the same page you can pay your deposit or keep a card on file for the work — your card goes straight to Stripe; we never see the number.</p>`}
@@ -1108,9 +1157,12 @@ export function createHandler(deps = {}) {
    *      audience, linked to what the popup made (`record`), minus the actor and the assignee;
    *   3. otherwise a customer new to Service (created, un-archived, or tagged Service for the
    *      first time) with nobody assigned → "New Service customer" to the same audience.
+   * `billToType` / `intakeChannel` = the job's or estimate's the popup made (D-074 am. 6): a
+   * partner work order (Bill To type set and not Customer) rings neither 2 nor 3, an Internal one
+   * never rings 2. Add to Service passes neither — it has no Bill To.
    * Best-effort, after every write.
    */
-  async function intakeAlerts(ctx, r, { assignedTo = null, assignedBefore = null, record = null, answered = null } = {}) {
+  async function intakeAlerts(ctx, r, { assignedTo = null, assignedBefore = null, record = null, answered = null, billToType = null, intakeChannel = null } = {}) {
     const customer = r?.customer;
     if (!customer?.Id) return;
     const rang = [];
@@ -1125,15 +1177,17 @@ export function createHandler(deps = {}) {
       customer: { ...customer, Assigned_To__c: assignedTo || assignedBefore || customer.Assigned_To__c || null },
       record,
       answered: answered ?? r.intakeAnswered ?? [],
+      billToType,
+      intakeChannel,
       actorUserSfId: ctx.userId,
       exceptUserSfIds: rang,
       now: d.now(),
     });
-    if (intake?.reason !== "no_answers" && intake?.reason !== "no_record") return; // it was an intake: one bell
+    if (!NOT_AN_INTAKE.includes(intake?.reason)) return; // it was an intake: one bell
     if (rang.length) return;
     const reason = r.created ? "created" : r.unarchived ? "unarchived" : r.taggedNow ? "created" : null;
     if (!reason || assignedTo || assignedBefore) return;
-    await alertUnassignedCustomer({ notifier: d.notifier, sfQuery: d.sfQuery, tenantId: ctx.tenantId, customer: { ...customer, Assigned_To__c: null }, reason, actorUserSfId: ctx.userId, now: d.now() });
+    await alertUnassignedCustomer({ notifier: d.notifier, sfQuery: d.sfQuery, tenantId: ctx.tenantId, customer: { ...customer, Assigned_To__c: null }, reason, billToType, actorUserSfId: ctx.userId, now: d.now() });
   }
 
   async function flushEvents(ctx, events, refs) {
@@ -1365,7 +1419,7 @@ export function createHandler(deps = {}) {
       const full = await loadEstimate(est.id, tenantId);
       const { totals } = await recomputeAndStore(full, tenantId, { live: true });
       await flushEvents(ctx, customerEvents, { estimateSfId: est.id });
-      if (resolved) await intakeAlerts(ctx, resolved, { record: { type: "estimate", id: est.id, number: full?.Name ?? null } });
+      if (resolved) await intakeAlerts(ctx, resolved, { record: { type: "estimate", id: est.id, number: full?.Name ?? null }, billToType: full?.Bill_To_Type__c ?? billTo?.fields?.Bill_To_Type__c ?? null });
       await act(ctx, {
         event: EVENTS.ESTIMATE_CREATED, recordType: "estimate", recordSfId: est.id, estimateSfId: est.id,
         details: { number: full?.Name ?? null, isTemplate: body?.isTemplate === true, customerId: customer?.Id ?? null, customerCreated, linesCreated: lineResult.createdIds.length + (template?.count ?? 0), templateId: body?.templateId ?? null, total: totals.total },
@@ -1606,6 +1660,14 @@ export function createHandler(deps = {}) {
       if (est.Is_Template__c === true) return bad(cors, "TEMPLATE_NOT_SENDABLE", "Templates are never sent.");
       if (est.Status__c === "Invoiced") return jsonResponse(409, cors, { error: "locked", code: "ESTIMATE_INVOICED" });
       const via = viaFrom(body, { allowManual: true });
+      // The office's message and the follow-up this send counts as (D-072 am. 23) — checked
+      // before anything is recorded, so a refusal changes nothing.
+      const msgIn = estimateMessageFrom(body);
+      if (!msgIn.ok) return bad(cors, msgIn.code, msgIn.message);
+      const message = msgIn.message;
+      const fu = followUpFrom(body, est);
+      if (!fu.ok) return jsonResponse(fu.status, cors, { error: fu.status === 409 ? "conflict" : "bad_request", code: fu.code, message: fu.message });
+      const followUp = fu.step;
       // Who it goes to (lib/send-to.js, D-072 amendment 12): the box, else the payer, else the
       // customer — decided BEFORE the version is recorded, so a send that cannot reach anyone
       // is a 400 and changes nothing.
@@ -1633,6 +1695,7 @@ export function createHandler(deps = {}) {
         Public_Token_Expires_At__c: tokenExpires.toISOString(),
       };
       if (!est.Valid_Until__c || body?.validDays) fields.Valid_Until__c = validUntil.toISOString().slice(0, 10);
+      if (followUp) fields[FOLLOW_UP_FIELDS[followUp]] = now.toISOString(); // the same write as the send
       const validUntilOut = fields.Valid_Until__c ?? est.Valid_Until__c ?? null;
 
       // The PDF of THIS version (D-072.5): rendered from the same model as the page,
@@ -1674,6 +1737,9 @@ export function createHandler(deps = {}) {
             stage: l.Stage__c,
           })),
         pdfKey,
+        // Only when used, so a plain send's entry is what it always was (am. 23).
+        ...(followUp ? { followUp } : {}),
+        ...(message ? { message } : {}),
       };
       let log = [];
       try {
@@ -1734,7 +1800,7 @@ export function createHandler(deps = {}) {
             const jobRows = await d.sfQuery(`SELECT Id, Customer_Card_on_File__c FROM ${JOB_SF_OBJECT} WHERE Id = '${soqlEscapeString(est.Service_Job__c)}' AND Client__c = '${soqlEscapeString(tenantId)}' LIMIT 1`).catch(() => []);
             cardOnFile = jobRows?.[0]?.Customer_Card_on_File__c === true;
           }
-          const msg = buildEstimateEmail({ est, total: totals.total, url, brandName: brand.companyName, validUntil: validUntilOut, cardOnFile });
+          const msg = buildEstimateEmail({ est, total: totals.total, url, brandName: brand.companyName, validUntil: validUntilOut, cardOnFile, message });
           const attachments = pdfBytes
             ? [{ fileName: `${est.Name || "estimate"}-v${version}.pdf`, contentType: "application/pdf", content: pdfBytes }]
             : [];
@@ -1753,7 +1819,7 @@ export function createHandler(deps = {}) {
           // The job's conversation when there is a job; before one, the text is kept against
           // the customer (it joins no thread until a job exists).
           const threadJob = { Id: est.Service_Job__c ?? null, Sundial_Customer__c: est.Sundial_Customer__c ?? null, Primary_Phone_at_Creation__c: est.Primary_Phone_at_Creation__c ?? null };
-          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job: threadJob, to: recipients.phone, body: buildEstimateText({ est, total: totals.total, url, brandName: brand.companyName }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null } });
+          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job: threadJob, to: recipients.phone, body: buildEstimateText({ est, total: totals.total, url, brandName: brand.companyName, message }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null } });
           if (r.ok) {
             textedTo = r.to ?? recipients.phone;
             delivery = delivery === "email" ? "both" : "sms";
@@ -1764,11 +1830,14 @@ export function createHandler(deps = {}) {
       const deliveryDetail = detail.filter(Boolean).join(" ") || null;
       const used = { email: recipient, phone: textedTo };
 
-      await act(ctx, { event: EVENTS.ESTIMATE_SENT, recordType: "estimate", recordSfId: est.Id, estimateSfId: est.Id, jobSfId: est.Service_Job__c ?? null, details: { version, via, delivery, recipient, textedTo, recipients: used, deliveryDetail, total: totals.total, validUntil: validUntilOut, lineCount: entry.lines.length, pdfKey } });
+      await act(ctx, { event: EVENTS.ESTIMATE_SENT, recordType: "estimate", recordSfId: est.Id, estimateSfId: est.Id, jobSfId: est.Service_Job__c ?? null, details: { version, via, delivery, recipient, textedTo, recipients: used, deliveryDetail, total: totals.total, validUntil: validUntilOut, lineCount: entry.lines.length, pdfKey, followUp, message } });
       return jsonResponse(200, cors, {
         success: true,
         id: est.Id,
         version,
+        followUp, // 1 | 2 | null — the follow-up this send recorded
+        firstFollowUpAt: fields.Reminder_1_Sent_At__c ?? est.Reminder_1_Sent_At__c ?? null,
+        secondFollowUpAt: fields.Reminder_2_Sent_At__c ?? est.Reminder_2_Sent_At__c ?? null,
         total: totals.total,
         publicToken: token,
         publicUrl: url,
@@ -2011,7 +2080,7 @@ export function createHandler(deps = {}) {
       const full = await loadEstimate(est.id, tenantId);
       const { totals } = await recomputeAndStore(full, tenantId, { live: true });
       await flushEvents(ctx, customerEvents, { estimateSfId: est.id, jobSfId: job.id });
-      await intakeAlerts(ctx, r, { record: { type: "job", id: job.id } });
+      await intakeAlerts(ctx, r, { record: { type: "job", id: job.id }, billToType: job.fields.Bill_To_Type__c ?? null, intakeChannel: job.fields.Intake_Channel__c ?? null });
       await act(ctx, { event: EVENTS.JOB_CREATED, recordType: "job", recordSfId: job.id, jobSfId: job.id, estimateSfId: est.id, details: { quickCreate: true, customerId: customer.Id, customerCreated, linesCreated: lineResult.createdIds.length + (template?.count ?? 0), total: totals.total } });
       return jsonResponse(201, cors, {
         success: true,

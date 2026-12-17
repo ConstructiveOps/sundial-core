@@ -1,5 +1,5 @@
 {
-  "version": "sha256:60fc8bff74ea33da27db927a4248dfc0",
+  "version": "sha256:6bc6331b1708017229871953c38a98d5",
   "object": "Sundial_Solar__c",
   "roles": {
     "Sales Rep": {
@@ -132,6 +132,7 @@
         "Utility_Input_Findings__c",
         "Utility_Input_Needed__c",
         "Utility_Input_Requested__c",
+        "WiFi_Network_Name__c",
         "Zip_Code__c"
       ],
       "edit": []
@@ -326,6 +327,7 @@
         "Utility_Input_Findings__c",
         "Utility_Input_Needed__c",
         "Utility_Input_Requested__c",
+        "WiFi_Network_Name__c",
         "Zip_Code__c"
       ],
       "edit": []
@@ -469,6 +471,7 @@
       "utility_input_findings",
       "utility_input_needed",
       "utility_input_requested",
+      "wifi_network_name",
       "zip_code"
     ],
     "Sales Dealer": [
@@ -668,6 +671,7 @@
       "utility_input_findings",
       "utility_input_needed",
       "utility_input_requested",
+      "wifi_network_name",
       "zip_code"
     ]
   }

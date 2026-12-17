@@ -1,5 +1,5 @@
 {
-  "version": "sha256:717b6d19fa70078c67cf36f4cad871d4",
+  "version": "sha256:5775d2019b976e581c53af36190fceb9",
   "object": "Sundial_Customer__c",
   "roles": {
     "Sales Rep": {
@@ -191,6 +191,8 @@
         "Welcome_Call_Attempts__c",
         "Welcome_Call_Log__c",
         "Welcome_Call_Status__c",
+        "WiFi_Network_Name__c",
+        "WiFi_Password__c",
         "Year_Built__c",
         "kW_Demand__c"
       ],
@@ -340,6 +342,8 @@
         "Utility_Password__c",
         "Utility_Rate_Plan__c",
         "Utility_Username__c",
+        "WiFi_Network_Name__c",
+        "WiFi_Password__c",
         "Year_Built__c",
         "kW_Demand__c"
       ]
@@ -594,6 +598,8 @@
         "Welcome_Call_Attempts__c",
         "Welcome_Call_Log__c",
         "Welcome_Call_Status__c",
+        "WiFi_Network_Name__c",
+        "WiFi_Password__c",
         "Year_Built__c",
         "kW_Demand__c"
       ],
@@ -743,6 +749,8 @@
         "Utility_Password__c",
         "Utility_Rate_Plan__c",
         "Utility_Username__c",
+        "WiFi_Network_Name__c",
+        "WiFi_Password__c",
         "Year_Built__c",
         "kW_Demand__c"
       ]
@@ -945,6 +953,8 @@
       "welcome_call_attempts",
       "welcome_call_log",
       "welcome_call_status",
+      "wifi_network_name",
+      "wifi_password",
       "year_built"
     ],
     "Sales Dealer": [
@@ -1204,6 +1214,8 @@
       "welcome_call_attempts",
       "welcome_call_log",
       "welcome_call_status",
+      "wifi_network_name",
+      "wifi_password",
       "year_built"
     ]
   }

@@ -1,5 +1,15 @@
 # Sundial — Progress Log
 
+## 2026-12-17 — Tech app: cancelled calls off the tech's day (`fix/tech-day-hide-cancelled`)
+
+**Asked (Paige King, Harmon, 2026-12-16).** Cancelled appointments stay on the techs' schedules; Harmon wants them off the tech's active schedule while the office keeps the history.
+
+**Cause.** `techDay` (`GET /service/tech/day`, the phone's Today list) read every call on the tech's day with no status filter, so a cancelled call stayed on the card list. The Schedule tab, the "next day" lookup and the office board already left Cancelled out. On SVC-02645 a cancelled Building A visit sat above the live Building D one in the same 7–9 slot on Jake's phone.
+
+**Fixed.** The day query adds `Status__c != 'Cancelled'`. History is untouched: the call stays in Salesforce, on the job page and in reports. Test: a cancelled call on Jake's day is not in the tech's or the office's view of it. Service-board suite passes (fails without the change).
+
+**Deployed.** `sundial-service-board` (bundled as `deploy.ps1` does; the deployed bundle matched `master` except the additive D-094 access keys). Front-end side: harmon-crm `fix/tech-cancelled-and-address-wrap`.
+
 ## 2026-12-16 — Dashboards: drill links; Sales → Ralph Romano, overview → Julie King (D-094)
 
 - **Drill links.** Every metric widget in `GET /dashboards/me` (but the two placeholders) carries `drill: { definition }` — the main report behind its number, filtered to the widget's period with typed dates, validated with the viewer's gates and stripped of what they cannot see (`lib/dashboard-metrics.js` `DRILLS` / `drillRange` / `drillFor`). Tests run every drill on the engine (PGlite) and check that the revenue, leads and sales $ drills' totals equal their figures; the route test checks the period, the Manager's cost-free margin drill and no drill on a placeholder. Docs: `docs/api-endpoints.md`, `docs/reporting-module.md` §7 / §7.3, inventory R12 (the Dashboard page, being built in harmon-crm).

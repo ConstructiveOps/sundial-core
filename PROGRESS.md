@@ -6,6 +6,7 @@
 - **Portal test coverage (Harmon, ZZ TEST users only):** `scripts/seed-dashboards.mjs` now keeps zz-manager (`a1O7y00000tT2tBEAS`, Manager) → **Service** and zz-exec (`a1O7y00000sfFDhEAM`, Executive) → **Sales** as user overrides, so the Dashboard page can be exercised on both without a live login. Dry run → 2 to write, 9 right; applied; a re-plan finds 11 right.
 - **`scripts/verify-dashboards.mjs`** reworked around them: zz-admin is the overview-by-level user (and the timing run); the Manager's GATED margin is read on its own Service dashboard, the Executive's cost per lead on its own Sales; a seeded override it moves for a check (zz-manager → Sales for the GATED cost per lead) is put back in the same run and at cleanup (a re-seed also restores it), and the end checks both are intact. **52 checks, all pass**; overview median 680 ms.
 - No Lambda change, nothing deployed.
+
 ## 2026-12-17 — Tech app: cancelled calls off the tech's day (`fix/tech-day-hide-cancelled`)
 
 **Asked (Paige King, Harmon, 2026-12-16).** Cancelled appointments stay on the techs' schedules; Harmon wants them off the tech's active schedule while the office keeps the history.

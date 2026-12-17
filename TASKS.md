@@ -37,6 +37,18 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [ ] harmon-crm: the Dashboard page on `GET /dashboards/me` (period picker, tiles with comparison + coverage, trend, bar, table, list, "not available" reasons) and the marketing-spend grid; then the feature-inventory row
 - [ ] Residential: GP a month after install (needs Acumatica actuals); labor vs budget switches on when calls are linked to solar projects
 
+## 2026-12-17 — Paige: partner work orders silent; estimate follow-ups + send message (D-074 am. 6, D-072 am. 23)
+
+- [x] `lib/service-intake-alerts.js`: partner work orders (Bill To type not Customer) never ring "New Service intakes" or "New Service customers"; "Came in by" = Internal never rings the intake bell — 2026-12-17
+- [x] `POST /service/estimates/{id}/send` `message` (≤ 500) + `followUp` 1 / 2 (`FOLLOW_UP_NOT_SENT`, `FOLLOW_UP_ORDER`); both dates on the estimate read and the Estimates list projection — 2026-12-17
+- [x] Field workbook relabel + report catalog + glossary regenerated (labels "First / Second Follow-Up Sent At") — 2026-12-17
+- [x] Deploy (see PROGRESS 2026-12-17) — 2026-12-17
+- [ ] **Tim:** run `sql/2026-12-15_intake_bells_ellen_yvonne.sql` in the Supabase SQL editor (after the deploy)
+- [ ] harmon-crm: "Internal" in the popup's "Came in by" list; the Estimates board's First / Second Follow-Up columns; the Send box's message + follow-up tick; the follow-up dates on the estimate page (needs list in PROGRESS 2026-12-17)
+- [ ] conops-demo: the same portal changes after harmon-crm
+- [ ] **Open — hand an estimate to Sales.** The Second Follow-Up column is the hand-off queue for now. Paige to say who receives a hand-off (Harmon's sales reps or Nonstop's drip) before a "Hand to Sales" button is built
+- [ ] Tell Harmon: partner and Internal work orders never ring the intake bells; follow-ups are recorded from the Send box
+
 ## 2026-12-15 — Paige King: card link to the payer + switchable intake bell (D-072 am. 22, D-074 am. 5)
 
 - [x] Textable-number check in `lib/twilio.js`, used by send-to (estimate / invoice / photo report), sms-send and the card link — 2026-12-15

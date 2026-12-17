@@ -153,6 +153,14 @@
   `estimate.approval_method` `eq` Online — they accepted on the estimate page; customers and
   partners are one group. **Approved by the office** = `in` [Verbal, Signed, Deposit Paid].
   Online Booking is a Service Club booking, never a customer approval.
+- **Follow-ups** (D-072 am. 23): `estimate.reminder_1_sent_at` is **First Follow-Up Sent At** and
+  `estimate.reminder_2_sent_at` is **Second Follow-Up Sent At** — when the office recorded each
+  follow-up (they are never automatic reminders). Status never changes for a follow-up.
+  A follow-up date "is set" = `after` "2000-01-01" (date fields have no "not blank" operator).
+  **In First Follow-Up** = `estimate.status` `in` [Sent, Viewed], `reminder_1_sent_at` set and
+  `reminder_2_sent_at` `is_blank`. **In Second Follow-Up** (also "handed to Sales", "the
+  hand-off queue") = `estimate.status` `in` [Sent, Viewed] and `reminder_2_sent_at` set.
+  **Never followed up** = `in` [Sent, Viewed] and `reminder_1_sent_at` `is_blank`.
 - **Line kind** (`line.kind`): Labor, Material, Equipment, Equipment Rental, Fee. Material and
   Equipment Rental are material (the material subtotal). **Equipment is a labor + material
   bundle**: the line's labor half (quantity × `line.unit_labor_price`, never more than the line)

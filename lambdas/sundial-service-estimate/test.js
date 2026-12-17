@@ -14,7 +14,7 @@ import {
 import {
   itemFieldsFromBody, newVersionFields, lineFromItem, adHocLine, linePatchFields, inPlaceEditable,
 } from "./pricebook.js";
-import { createHandler, matchRoute, PROJECT_TYPE_TAG } from "./index.js";
+import { createHandler, matchRoute, PROJECT_TYPE_TAG, buildEstimateEmail, buildEstimateText } from "./index.js";
 import { paidSummary, invoiceStatusFor, jobPaymentStatusFor, nextInvoiceName, paymentFieldsFromBody, depositFieldsFromBody, DEPOSIT_METHODS, invoicePdfKey } from "./invoice.js";
 import { clockMinutes, roundUpQuarterHours, laborRow, parseLaborEntry } from "./labor.js";
 import { renderEstimateDocument } from "../../lib/estimate-document.js";
@@ -887,6 +887,27 @@ test("POST /service/customers (D-075): a NEW customer is tagged Service and open
   assert.equal(fake.notes[0].kind, "intake");
   assert.equal(fake.notes[0].url, `/service/jobs/${withIntake.body.jobId}`);
   assert.equal(fake.notes[0].dedupeKey, `service_new_intake:${oaId}:${withIntake.body.jobId}`);
+  // D-074 am. 6 (2026-12-17): a partner work order never rings, even with an answer saved and a
+  // brand-new customer — every non-Customer Bill To type; the Internal "Came in by" is silent too.
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "APS", Is_Company__c: true, Company_Name__c: "APS" });
+  const apsId = fake.store.Sundial_Customer__c.at(-1).Id;
+  for (const [i, billToType] of ["Leasing Partner", "Other", "Manufacturer", "Internal Warranty"].entries()) {
+    fake.notes.length = 0;
+    const p = await call(h, "POST", "/service/jobs", { customer: { new: { firstName: "Pat", lastName: `Partner${i}`, phone: `602-555-01${70 + i}` } }, job: { billToType, billToCustomerId: apsId }, intake: { description: "Partner work order" } });
+    assert.equal(p.status, 201, JSON.stringify(p.body));
+    assert.equal(p.body.customerCreated, true);
+    assert.equal(fake.notes.length, 0, `${billToType}: no intake bell and no new-customer bell`);
+  }
+  fake.notes.length = 0;
+  const pe = await call(h, "POST", "/service/estimates", { customer: { id: oaId }, estimate: { billToType: "Leasing Partner", billToCustomerId: apsId }, intake: { description: "Partner estimate" } });
+  assert.equal(pe.status, 201, JSON.stringify(pe.body));
+  assert.equal(fake.notes.length, 0, "the estimate popup's partner Bill To is silent too");
+  const internal = await call(h, "POST", "/service/jobs", { customer: { id: oaId }, job: { intakeChannel: "Internal" }, intake: { description: "Office follow-up" } });
+  assert.equal(internal.status, 201);
+  assert.equal(fake.notes.length, 0, "Came in by = Internal: the office's own job");
+  const homeowner = await call(h, "POST", "/service/jobs", { customer: { id: oaId }, job: { billToType: "Customer", intakeChannel: "Phone" }, intake: { description: "Homeowner call" } });
+  assert.equal(homeowner.status, 201);
+  assert.deepEqual(fake.notes.map((n) => n.kind), ["intake"], "Bill To Customer still rings");
   fake.store.Sundial_User__c.length = 0;
 
   // The org without the package: the customer is created and the reason is said.
@@ -1385,6 +1406,80 @@ test("send: emails the customer the link, records delivery; degrades honestly wi
   assert.equal(fake.emails.at(-1).attachments.length, 0);
 });
 
+
+test("send message + follow-ups (D-072 am. 23): message between greeting and estimate line, ≤ 500, blank = unchanged; follow-ups only on Sent / Viewed, in order, stamped in the send's write, status untouched", async () => {
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Fu", Primary_Email__c: "fu@example.com" });
+  const texts = [];
+  fake.sms = { sendText: async (args) => (texts.push(args), { ok: true, code: null, error: null, to: "+16025550199", message: { id: "m1" } }) };
+  const h = makeHandler(fake);
+  const c = await call(h, "POST", "/service/estimates", { customer: { id: fake.store.Sundial_Customer__c[0].Id }, lines: [{ description: "Truck roll", kind: "Labor", unitPrice: 275 }] });
+  const id = c.body.id;
+  const rec = () => fake.store.Sundial_Estimate__c.find((r) => r.Id === id);
+
+  // A Draft cannot take a follow-up; nothing recorded.
+  const d0 = await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 1 });
+  assert.equal(d0.status, 409);
+  assert.equal(d0.body.code, "FOLLOW_UP_NOT_SENT");
+  assert.equal(rec().Version__c ?? 0, 0);
+  // Too long: refused, never cut; nothing recorded.
+  const long = await call(h, "POST", `/service/estimates/${id}/send`, { message: "x".repeat(501) });
+  assert.equal(long.status, 400);
+  assert.equal(long.body.code, "MESSAGE_TOO_LONG");
+  assert.equal(fake.emails.length, 0);
+  // A bad step value.
+  assert.equal((await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 3 })).body.code, "FOLLOW_UP_INVALID");
+
+  // First send, blank message (spaces): today's email and text exactly.
+  const s1 = await call(h, "POST", `/service/estimates/${id}/send`, { message: "   ", via: "Both", toPhone: "6025550199" });
+  assert.equal(s1.status, 200, JSON.stringify(s1.body));
+  assert.equal(s1.body.followUp, null);
+  const args = { est: rec(), total: 275, url: "https://portal.example.com/estimate/TOKEN123", brandName: "Harmon", validUntil: "2027-01-15", cardOnFile: false };
+  assert.deepEqual(buildEstimateEmail({ ...args, message: "  \n " }), buildEstimateEmail(args), "blank message = the email byte-for-byte");
+  assert.equal(buildEstimateText({ ...args, message: "" }), buildEstimateText(args), "blank message = the text byte-for-byte");
+  assert.match(fake.emails[0].html, /,<\/p>\n  <p>Your estimate/, "no message block in the sent email");
+  assert.ok(!texts[0].body.includes("\n"), "blank message = the one-line text");
+  assert.match(texts[0].body, /^Your estimate /);
+  const log1 = JSON.parse(rec().Version_Log__c)[0];
+  assert.ok(!("message" in log1) && !("followUp" in log1), "a plain send's log entry is what it always was");
+
+  // A resend WITH a message but no follow-up: the message shows, nothing moves.
+  const s2 = await call(h, "POST", `/service/estimates/${id}/send`, { message: "Hi Fu,\nJust checking in <b>today</b>.", via: "Both", toPhone: "6025550199" });
+  assert.equal(s2.status, 200);
+  assert.equal(rec().Reminder_1_Sent_At__c ?? null, null, "a message alone is not a follow-up");
+  const html = fake.emails[1].html;
+  const iHello = html.indexOf("<p>Hello"), iMsg = html.indexOf("<p>Hi Fu,</p>"), iEst = html.indexOf("<p>Your estimate");
+  assert.ok(iHello >= 0 && iHello < iMsg && iMsg < iEst, "greeting, then the message, then the estimate line");
+  assert.ok(html.includes("<p>Just checking in &lt;b&gt;today&lt;/b&gt;.</p>"), "escaped, one <p> per line");
+  assert.ok(fake.emails[1].text.indexOf("Just checking in") < fake.emails[1].text.indexOf("Your estimate"));
+  assert.equal(texts[1].body, `Hi Fu,\nJust checking in <b>today</b>.\n\n${texts[0].body}`, "message, blank line, the whole link line");
+  const sent2 = fake.activity.filter((a) => a.event === "estimate_sent").at(-1);
+  assert.equal(sent2.details.message, "Hi Fu,\nJust checking in <b>today</b>.");
+  assert.equal(JSON.parse(rec().Version_Log__c)[1].message, "Hi Fu,\nJust checking in <b>today</b>.");
+
+  // Second follow-up before the first: refused.
+  assert.equal((await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 2 })).body.code, "FOLLOW_UP_ORDER");
+  // The first follow-up from a Viewed estimate, recorded by phone (Manual): stamped, status unchanged rule.
+  rec().Status__c = "Viewed";
+  const f1 = await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 1, via: "Manual" });
+  assert.equal(f1.status, 200, JSON.stringify(f1.body));
+  assert.equal(f1.body.followUp, 1);
+  assert.ok(rec().Reminder_1_Sent_At__c);
+  assert.equal(f1.body.firstFollowUpAt, rec().Reminder_1_Sent_At__c);
+  assert.equal(f1.body.secondFollowUpAt, null);
+  assert.equal(JSON.parse(rec().Version_Log__c).at(-1).followUp, 1);
+  assert.equal(fake.activity.filter((a) => a.event === "estimate_sent").at(-1).details.followUp, 1);
+  // Once each.
+  assert.equal((await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 1 })).body.code, "FOLLOW_UP_ORDER");
+  const f2 = await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 2, message: "Last check before we close this out." });
+  assert.equal(f2.status, 200);
+  assert.ok(rec().Reminder_2_Sent_At__c);
+  assert.equal((await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 2 })).body.code, "FOLLOW_UP_ORDER");
+  // Approved: no follow-up.
+  rec().Status__c = "Approved";
+  assert.equal((await call(h, "POST", `/service/estimates/${id}/send`, { followUp: 1 })).body.code, "FOLLOW_UP_NOT_SENT");
+  fake.sms = null;
+});
 
 test("address lookup (2026-09-22): unconfigured without the secret; suggestions via Google Places with the key server-side and the session passed through; a pick resolves to the four form fields", async () => {
   const fake = fakeSalesforce();

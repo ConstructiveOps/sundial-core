@@ -1,5 +1,37 @@
 # Sundial — Progress Log
 
+## 2026-12-17 — Paige's Dec 15 answers: partner work orders never ring; estimate follow-ups and a send message (D-074 am. 6, D-072 am. 23)
+
+**Asked (Tim, from Paige King, 2026-12-15).** The intake bell covers new requests from the intake questions or the website; Beth, Ellen and Yvonne get it; internal and partner work orders (APS) never ring it. On the Service Estimates board, "First Follow-Up" and "Second Follow-Up" after Sent, and a message on send / resend. Tim's answers (2026-12-17): Manufacturer silent too; "New Service customers" skips partner jobs too; Hand to Sales not this round; "Internal" added to `Intake_Channel__c` in Setup; the two reminder fields relabeled "First / Second Follow-Up Sent At".
+
+**Checked first (read-only, 30 days).** The Bill To TYPE separates partner jobs (145 Leasing Partner, 15 Other, 8 Internal Warranty, 1 Manufacturer, 26 Customer); `Intake_Channel__c` cannot (every popup job says Phone). Rule A and the final rule both give 64 bells, 0 partner; under 7fcc4a5 no partner job rang. `Reminder_1/2_Sent_At__c` were empty on all 982 estimates.
+
+**Changed.**
+- `lib/service-intake-alerts.js`: `isPartnerWorkOrder`, `PARTNER_BILL_TO_TYPES`, `INTERNAL_INTAKE_CHANNEL`, `NOT_AN_INTAKE`. `alertNewIntake` skips `partner_work_order` / `internal_work_order`; `alertUnassignedCustomer` skips `partner_work_order`.
+- `sundial-service-estimate`:
+  - `intakeAlerts` takes the job's / estimate's `billToType` and the job's `intakeChannel`.
+  - `sendEstimate`: `message` (≤ 500, `400 MESSAGE_TOO_LONG`) and `followUp` 1 / 2 (`409 FOLLOW_UP_NOT_SENT`, `409 FOLLOW_UP_ORDER`, `400 FOLLOW_UP_INVALID`), checked before anything is recorded; the date stamped in the send's write; `followUp` / `message` on the Version_Log entry (only when used) and the activity row; the response adds `followUp`, `firstFollowUpAt`, `secondFollowUpAt`.
+  - `buildEstimateEmail` / `buildEstimateText` take `message`; blank = byte-for-byte today's.
+  - `fields.js`: `ESTIMATE_SELECT` reads both dates (shared with sundial-service-public).
+- `sundial-sf-query`: the estimate list projection adds `reminder_1_sent_at`, `reminder_2_sent_at`, `last_viewed_at` (pinned in `list-projection.test.js`).
+- `docs/Sundial_Estimate_Fields_by_Section.xlsx`: the two relabels, and five descriptions brought up to the catalog's (they had been hand-edited into the JSON in D-072 am. 19 / 21, so every regeneration rolled them back). Report catalog regenerated (also picks up live picklist values: "Internal", two dealer names, the APS financing values; the catalog SQL is unchanged — nothing to run). Glossary: follow-up terms; `lib/report-glossary.js` regenerated.
+- `sql/2026-12-15_intake_bells_ellen_yvonne.sql` (committed, **not run** — Tim runs it after the deploy).
+- Docs: DECISIONS (D-074 am. 6, D-072 am. 23), CLAUDE.md, `docs/api-endpoints.md`, `docs/integrations/push-notifications.md`, `docs/service-workflows.md`, `docs/service-data-model.md`, `docs/reporting-glossary.md`, TASKS (Hand to Sales open).
+
+**Tests.** `lib/service-intake-alerts.test.js` (every partner type silent for both bells, Internal, Customer / blank still ring). `lambdas/sundial-service-estimate/test.js`: the popups with each partner Bill To (new customer + an answer: no bell), a partner estimate, an Internal job, a Customer job still rings; the send: Draft refused, too long refused, blank message identical, message placement and escaping, the text's layout, order and once-each, Manual follow-up, Approved refused. Full suite 2357 tests: 2355 pass; the 2 failures are `scripts/demo-seed/growth.test.js`, which fails on master without this change too.
+
+**Deployed (2026-12-17).** By bundle (esbuild metafile of every Lambda): `lib/service-intake-alerts.js` → sundial-service-estimate, sundial-sf-update, sundial-notify; `sundial-service-estimate/fields.js` → sundial-service-estimate, sundial-service-public; `sundial-sf-query/index.js` → sundial-sf-query; the report catalog + glossary → sundial-reports. sundial-service-public also carries the D-095 Wi-Fi code; its fields are in the org and its routes / rule are not wired, so it is inert until `wire-wifi-form.ps1`. No route, no SQL, no Setup from this change.
+
+**harmon-crm needs list (7fcc4a5 + this change).**
+1. *(7fcc4a5)* Job page → Card on file → Text link: a dropdown from `phoneOptions` + "Enter another number", the number editable and prefilled from `sendDefaults.phone`, sent as `toPhone`; the email box editable the same way; show `RECIPIENT_INVALID` / `NO_PHONE` messages.
+2. *(7fcc4a5)* Settings → Notifications: "New Service intakes" (`service_new_intake`) and "New Service customers" (`service_new_customer`) in `lib/notify-api.ts`; each shows `notify_prefs[key] ?? defaults[key]` from `GET /notify/config` (never a portal-side default); bell icon / label for kinds `intake` and `customer_unassigned`.
+3. `NewServiceModal.tsx` "Came in by": add **Internal** (sent as `intakeChannel: "Internal"`).
+4. `components/service/types.ts` + `ServiceEstimatesPage.tsx`: the estimate row gets `reminder_1_sent_at`, `reminder_2_sent_at`, `last_viewed_at`; the board column is derived — Sent / Viewed with `reminder_2_sent_at` → **Second Follow-Up**, with `reminder_1_sent_at` → **First Follow-Up**, else the status; order Draft, Sent, First Follow-Up, Second Follow-Up, Viewed, Approved, Declined, Expired, Invoiced; a follow-up card shows "Viewed {date}" when viewed; the status filter offers both follow-ups; a table "Follow-up" column ("1st · Dec 18"). Never send these as a status.
+5. The estimate's Send box: a message box with a counter out of 500; a tick "Count this as the First follow-up" (Second once the first is done), **unticked by default, shown only on Sent / Viewed**, usable with Via = Manual for a phone follow-up; show `MESSAGE_TOO_LONG`, `FOLLOW_UP_NOT_SENT`, `FOLLOW_UP_ORDER` as returned.
+6. `service-api.ts` `sendEstimate`: `message?`, `followUp?: 1 | 2`; response `followUp`, `firstFollowUpAt`, `secondFollowUpAt`.
+7. Estimate page: "First Follow-Up Sent At" / "Second Follow-Up Sent At" (the read returns `Reminder_1_Sent_At__c` / `Reminder_2_Sent_At__c`). If a generated estimate field config carries the old "Reminder 1 / 2 Sent At" labels, regenerate it from the workbook.
+8. `docs/portal-feature-inventory.md`: rows for the two Settings switches, the card Text-link box, the follow-up columns and the send message; then conops-demo.
+
 ## 2026-12-17 — Homeowner Wi-Fi for battery installs: fields, rule, form backend, emailed link (D-095)
 
 **Asked (Tim, after the 2026-12-16 meeting with Harmon's residential ops).** A form at sundialcrm.com, emailed automatically after the Solar project is created and before Audit; Wi-Fi fields on Customer and Solar, copied at create.

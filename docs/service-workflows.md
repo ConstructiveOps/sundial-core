@@ -300,6 +300,14 @@ grows from real work; office manages it in a portal surface (list/edit/import/ex
    Internal CC on reminders was considered and rejected (inbox flooding). Cadence
    stays per-tenant config with 3/5 as Harmon's values. Rep-activity suppression
    (Ralph's future commissioned-rep model) lands with the rep model.
+   **As built (2026-12-17, D-072 am. 23): the follow-ups are the office's, by hand.**
+   Nothing automatic was ever built. The Send box has a "Count this as the First /
+   Second follow-up" tick (unticked; only on Sent / Viewed) that stamps
+   `Reminder_1/2_Sent_At__c` ("First / Second Follow-Up Sent At"); the Estimates board
+   shows First Follow-Up and Second Follow-Up columns after Sent from those dates (the
+   status never changes). The Second Follow-Up column is the hand-off queue to Sales
+   for now; the hand-off itself (Harmon's reps or NSA's drip) is open. An automatic
+   +3 / +5 sender, if built later, writes the same two dates.
 3. Acceptance: portal link (customer clicks Accept — public shared-secret-gated route,
    fail closed) or office marks verbally accepted. Ticket → `Estimate Approved` →
    `Ready to Schedule`, lines flip to `Approved`.

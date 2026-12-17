@@ -353,6 +353,9 @@ export const LIST_PROJECTION = {
     // 2026-12-08: the Customer/Partner approvals column + filter (approval_method = Online;
     // lib/approval-methods.js), with when it was approved.
     "approval_method", "approved_at",
+    // 2026-12-17 (D-072 am. 23): the board's First / Second Follow-Up columns and the
+    // "Viewed" mark on a follow-up card.
+    "reminder_1_sent_at", "reminder_2_sent_at", "last_viewed_at",
   ],
   // ServiceInvoicesPage (row click needs service_job_sf_id; CSV uses its own route).
   serviceinvoice: [

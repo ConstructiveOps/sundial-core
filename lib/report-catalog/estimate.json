@@ -368,12 +368,12 @@
     {
       "column": "reminder_1_sent_at",
       "sfField": "Reminder_1_Sent_At__c",
-      "label": "Reminder 1 Sent At",
+      "label": "First Follow-Up Sent At",
       "section": "Approval",
       "type": "datetime",
       "format": null,
       "pgType": "timestamp with time zone",
-      "description": "+3d reminder (tenant config).",
+      "description": "When the office recorded the first follow-up (the Send box's tickbox, D-072 am. 23). A Sent / Viewed estimate with this date sits in the Estimates board's First Follow-Up column; Status never changes for it.",
       "gate": null,
       "reportable": true,
       "longText": false
@@ -381,12 +381,12 @@
     {
       "column": "reminder_2_sent_at",
       "sfField": "Reminder_2_Sent_At__c",
-      "label": "Reminder 2 Sent At",
+      "label": "Second Follow-Up Sent At",
       "section": "Approval",
       "type": "datetime",
       "format": null,
       "pgType": "timestamp with time zone",
-      "description": "+5d reminder; after this the estimate hands off to the NSA drip (D-065 amendment 1).",
+      "description": "When the office recorded the second follow-up (only after the first, D-072 am. 23). A Sent / Viewed estimate with this date sits in the Second Follow-Up column, the hand-off queue to Sales for now.",
       "gate": null,
       "reportable": true,
       "longText": false

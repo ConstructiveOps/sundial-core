@@ -32,7 +32,7 @@
     <validationRules>
         <fullName>WiFi_Required_Before_Audit</fullName>
         <active>true</active>
-        <description>D-095 (2026-12-17): a battery project (Customer Project Type Battery Only or Battery and Solar, or Battery Only Sale ticked) cannot leave Sold - Pending Review for Audit or any later stage until both Wi-Fi fields are filled. Hold, Cancelled and archiving are still allowed. Only fires on a stage CHANGE out of Sold - Pending Review, so projects already past it are never blocked.</description>
+        <description>D-095: battery projects can't leave Sold - Pending Review for Audit or later until both Wi-Fi fields are filled. Hold, Cancelled and archive stay allowed. Only fires on a stage change out of Sold - Pending Review.</description>
         <errorConditionFormula>AND(
   ISCHANGED(Stage__c),
   TEXT(PRIORVALUE(Stage__c)) = &quot;Sold - Pending Review&quot;,

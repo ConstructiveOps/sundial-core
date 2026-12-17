@@ -4,6 +4,17 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-17 — Homeowner Wi-Fi for battery installs (D-095)
+
+- [x] Salesforce package `wifi-fields-2026-12-17` (8 fields, rule, permission set) — 2026-12-17
+- [x] Backend: `lib/wifi-form.js`, `sundial-service-public` view / submit / sweep + tests — 2026-12-17
+- [x] `scripts/wire-wifi-form.ps1` — 2026-12-17
+- [ ] Tim: deploy the package; assign `Sundial_WiFi_Fields` to the integration user and himself
+- [ ] Deploy `sundial-service-public`; run `wire-wifi-form.ps1` (Tim's yes for the AWS changes)
+- [ ] Cache SQL for the non-secret Wi-Fi columns (Tim pastes), then regenerate the report catalog
+- [ ] End-to-end on a ZZ battery customer + project: email arrives, form saves to both, Audit blocked while blank; archive after
+- [ ] Wording approved by Tim and Harmon → `WIFI_FORM_SEND_MODE=live`
+
 ## 2026-12-16 — Reporting R2: office dashboards (D-094, `feat/r2-dashboards`)
 
 - [x] Cache: `LastModifiedDate` on job / call / estimate / invoice (`sql/2026-12-16_dashboard_cache_columns.sql`, in `APPLIED_SQL_FILES`); generators take `extraFields` and `--include-planned` — 2026-12-16

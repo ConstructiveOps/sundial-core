@@ -1,5 +1,7 @@
 // sundial-service-public — the CUSTOMER-facing estimate page's backend (D-072.7).
 //
+//   GET/POST /public/wifi/{token}             the homeowner Wi-Fi form (D-095, wifi.js), and
+//   { task: "wifi-sweep" }                    its EventBridge sweep that emails the link
 //   GET  /public/estimates/{token}            the rendered document + status + PDF link (marks Viewed)
 //                                             + `payment` (card on file / deposit / balance — what to offer)
 //   POST /public/estimates/{token}/accept     { name }   → Approved (method Online)
@@ -61,6 +63,8 @@ import { thumbPrefix } from "../../lib/photo-thumbs.js";
 import { PHOTO_REPORT_TABLE } from "../sundial-service-estimate/photo-report.js";
 import { CUSTOMER_APPROVAL_METHOD } from "../../lib/approval-methods.js";
 import { S3Client } from "@aws-sdk/client-s3";
+import { sendEmail as realSendEmail } from "../../lib/email.js";
+import { createWifiHandlers, matchWifiPath, wifiCors } from "./wifi.js";
 
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,128}$/;
 
@@ -189,6 +193,7 @@ export function createHandler(deps = {}) {
     listFiles: async (recordId) => listRecordFiles(s3Client(), recordId), // the job report's photos
     listKeys: async (prefix) => listKeysUnder(s3Client(), prefix), // the photo report's shrunk copies + thumbnails
     now: () => new Date(),
+    sendEmail: realSendEmail, // the Wi-Fi form email (D-095, wifi.js)
     ...deps,
   };
   // The tax tables (D-083): the page shows the same tax the office's estimate stored.
@@ -604,9 +609,40 @@ export function createHandler(deps = {}) {
     });
   };
 
+  // The homeowner Wi-Fi form (D-095): its own routes, CORS for sundialcrm.com, and the
+  // EventBridge sweep that emails it.
+  const wifi = createWifiHandlers(d, { brandFor, tenantSlug });
+
   return async function handler(event) {
+    if (event?.task === "wifi-sweep") {
+      try {
+        return await wifi.sweep();
+      } catch (err) {
+        console.error("service-public wifi-sweep error:", err?.sfBody || err?.message || err);
+        return { error: "sweep_failed" };
+      }
+    }
     const method = httpMethod(event);
     const headers = normalizeHeaders(event?.headers);
+    const path = event?.rawPath || event?.path || "";
+    const wifiToken = matchWifiPath(path);
+    if (wifiToken !== null) {
+      const wcors = wifiCors(headers["origin"]);
+      if (method === "OPTIONS") return { statusCode: 204, headers: wcors, body: "" };
+      if (method !== "GET" && method !== "POST") return jsonResponse(405, wcors, { error: "method_not_allowed" });
+      let wbody = {};
+      if (method === "POST") {
+        const parsed = parseJsonBody(event);
+        wbody = parsed.ok ? parsed.data : {};
+      }
+      try {
+        return method === "GET" ? await wifi.view({ cors: wcors, token: wifiToken }) : await wifi.submit({ cors: wcors, token: wifiToken, body: wbody });
+      } catch (err) {
+        // Never the body: it holds the password.
+        console.error(`service-public wifi ${method} error:`, err?.sfBody || err?.message || err);
+        return jsonResponse(500, wcors, { error: "server_error", message: "Something went wrong saving your details. Please try again in a few minutes." });
+      }
+    }
     const cors = corsHeaders(headers["origin"]);
     if (method === "OPTIONS") return { statusCode: 204, headers: cors, body: "" };
     const route = matchRoute(method, event?.rawPath || event?.path || "");

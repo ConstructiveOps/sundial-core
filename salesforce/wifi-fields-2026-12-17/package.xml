@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  wifi-fields-2026-12-17 (Harmon, D-095) - the homeowner's Wi-Fi for the Tesla Powerwall install.
+  Brad Yant asked for it on 2026-12-16 (Tesla's installer scorecard counts Powerwalls left
+  offline). Tim: the fields live on the Customer AND the Solar project (copied at Create
+  Project, editable on the project), a secure form emails the customer for them when a
+  battery project is created, and a battery project cannot leave Sold - Pending Review
+  for Audit without them.
+
+  ADDITIVE ONLY: 8 new fields, 1 new validation rule, 1 new permission set. Nothing that
+  exists is touched. Members are listed one by one, so the two .object files change these
+  members and nothing else on either object. NEVER convert this to a whole-object deploy.
+
+    Sundial_Customer__c  WiFi_Network_Name__c     Text(64)   the network name (SSID)
+                         WiFi_Password__c         Text(128)  the password (never cached, never reportable)
+                         WiFi_Form_Token__c       Text(64)   SHA-256 of the form link's token, never the token
+                         WiFi_Form_Expires_At__c  DateTime   when the form link stops working
+                         WiFi_Form_Sent_At__c     DateTime   when the form email went out (the "sent once" mark)
+                         WiFi_Submitted_At__c     DateTime   when the customer last submitted the form
+    Sundial_Solar__c     WiFi_Network_Name__c     Text(64)
+                         WiFi_Password__c         Text(128)
+                         WiFi_Required_Before_Audit  (validation rule)
+    Sundial_WiFi_Fields  permission set: read/edit on all 8 for the integration user
+
+  Solar is near Salesforce's 500 custom-field cap (D-090): it gains only the two fields
+  staff edit. The form's bookkeeping lives on the Customer.
+
+  DEPLOY (Workbench): node scripts/zip-package.mjs salesforce/wifi-fields-2026-12-17
+  (NEVER PowerShell 5.1 Compress-Archive) -> Workbench -> Migration -> Deploy -> Single
+  Package -> CHECK ONLY first, expect 10/10 components, then deploy for real.
+  OR the Salesforce CLI (commands in README.md).
+  THEN assign Sundial_WiFi_Fields to the Sundial integration user (and to anyone who
+  should see the fields in Salesforce itself).
+-->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>Sundial_Customer__c.WiFi_Network_Name__c</members>
+        <members>Sundial_Customer__c.WiFi_Password__c</members>
+        <members>Sundial_Customer__c.WiFi_Form_Token__c</members>
+        <members>Sundial_Customer__c.WiFi_Form_Expires_At__c</members>
+        <members>Sundial_Customer__c.WiFi_Form_Sent_At__c</members>
+        <members>Sundial_Customer__c.WiFi_Submitted_At__c</members>
+        <members>Sundial_Solar__c.WiFi_Network_Name__c</members>
+        <members>Sundial_Solar__c.WiFi_Password__c</members>
+        <name>CustomField</name>
+    </types>
+    <types>
+        <members>Sundial_Solar__c.WiFi_Required_Before_Audit</members>
+        <name>ValidationRule</name>
+    </types>
+    <types>
+        <members>Sundial_WiFi_Fields</members>
+        <name>PermissionSet</name>
+    </types>
+    <version>62.0</version>
+</Package>

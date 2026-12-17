@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Field permissions on the eight Wi-Fi fields (D-095, 2026-12-17) for the Sundial INTEGRATION USER
+  (assign to it after deploy; assign to a person too if they should see the fields in Salesforce
+  itself). Object access is already granted elsewhere; this set adds only the new fields.
+-->
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>Sundial Wi-Fi Fields</label>
+    <description>2026-12-17 (D-095): read/edit on the homeowner Wi-Fi fields on Sundial_Customer__c and Sundial_Solar__c, and the Wi-Fi form's bookkeeping on Sundial_Customer__c.</description>
+    <fieldPermissions><editable>true</editable><field>Sundial_Customer__c.WiFi_Network_Name__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_Customer__c.WiFi_Password__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_Customer__c.WiFi_Form_Token__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_Customer__c.WiFi_Form_Expires_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_Customer__c.WiFi_Form_Sent_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_Customer__c.WiFi_Submitted_At__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_Solar__c.WiFi_Network_Name__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_Solar__c.WiFi_Password__c</field><readable>true</readable></fieldPermissions>
+</PermissionSet>

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sundial_Solar__c - the two Wi-Fi fields and the before-Audit rule added on 2026-12-17 ONLY
+  (D-095). package.xml lists them as CustomField / ValidationRule members, so this file changes
+  these three members and nothing else on the object. NEVER convert this to a whole-object deploy.
+-->
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fields>
+        <fullName>WiFi_Network_Name__c</fullName>
+        <description>The homeowner's Wi-Fi network name (SSID) for the battery install (D-095, 2026-12-17). Copied from the Customer at Create Project; editable here when the homeowner changes it. The customer's Wi-Fi form writes it here too.</description>
+        <externalId>false</externalId>
+        <inlineHelpText>The home Wi-Fi network name the battery should join.</inlineHelpText>
+        <label>Wi-Fi Network Name</label>
+        <length>64</length>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>Text</type>
+        <unique>false</unique>
+    </fields>
+    <fields>
+        <fullName>WiFi_Password__c</fullName>
+        <description>The homeowner's Wi-Fi password for the battery install (D-095, 2026-12-17). Copied from the Customer at Create Project; editable here. Sundial reads it live only: never cached, never reportable.</description>
+        <externalId>false</externalId>
+        <inlineHelpText>The home Wi-Fi password, exactly as typed (it is case sensitive).</inlineHelpText>
+        <label>Wi-Fi Password</label>
+        <length>128</length>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>Text</type>
+        <unique>false</unique>
+    </fields>
+    <validationRules>
+        <fullName>WiFi_Required_Before_Audit</fullName>
+        <active>true</active>
+        <description>D-095 (2026-12-17): a battery project (Customer Project Type Battery Only or Battery and Solar, or Battery Only Sale ticked) cannot leave Sold - Pending Review for Audit or any later stage until both Wi-Fi fields are filled. Hold, Cancelled and archiving are still allowed. Only fires on a stage CHANGE out of Sold - Pending Review, so projects already past it are never blocked.</description>
+        <errorConditionFormula>AND(
+  ISCHANGED(Stage__c),
+  TEXT(PRIORVALUE(Stage__c)) = &quot;Sold - Pending Review&quot;,
+  NOT(ISPICKVAL(Stage__c, &quot;Hold&quot;)),
+  NOT(ISPICKVAL(Stage__c, &quot;Cancelled&quot;)),
+  NOT(ISPICKVAL(Stage__c, &quot;Cancelled - Awaiting Sales to Resell&quot;)),
+  NOT(ISPICKVAL(Stage__c, &quot;Request to Archive&quot;)),
+  NOT(ISPICKVAL(Stage__c, &quot;Archive&quot;)),
+  OR(
+    ISPICKVAL(Sundial_Customer__r.Project_Type__c, &quot;Battery Only&quot;),
+    ISPICKVAL(Sundial_Customer__r.Project_Type__c, &quot;Battery and Solar&quot;),
+    Battery_Only_Sale__c
+  ),
+  OR(ISBLANK(WiFi_Network_Name__c), ISBLANK(WiFi_Password__c))
+)</errorConditionFormula>
+        <errorMessage>Battery projects need the homeowner&apos;s Wi-Fi network name and password before moving to Audit. Add them in the project&apos;s Wi-Fi fields.</errorMessage>
+    </validationRules>
+</CustomObject>

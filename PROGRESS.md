@@ -1,5 +1,14 @@
 # Sundial — Progress Log
 
+## 2026-12-17 — Homeowner Wi-Fi for battery installs: fields, rule, form backend, emailed link (D-095)
+
+**Asked (Tim, after the 2026-12-16 meeting with Harmon's residential ops).** A form at sundialcrm.com, emailed automatically after the Solar project is created and before Audit; Wi-Fi fields on Customer and Solar, copied at create.
+
+- **Salesforce package** `salesforce/wifi-fields-2026-12-17`: 8 fields, rule `WiFi_Required_Before_Audit`, permission set `Sundial_WiFi_Fields`; README has the deploy steps. Collision check: no Wi-Fi field existed on either object. **Not deployed yet (Tim).**
+- **`lib/wifi-form.js`** (tokens, validation, send switch, the email) and **`lambdas/sundial-service-public/wifi.js`** (view, submit, sweep), wired into `index.js`. `wifi.test.js` (9 tests: routes via the real router, CORS, 404/410, the GET never returns saved values, submit writes the Customer and only its open projects, nothing secret in the logs, sweep test/off/live, tenant gate, the email). In `npm test`.
+- **`scripts/wire-wifi-form.ps1`**: routes, email settings + `WIFI_FORM_SEND_MODE=test`, `ses:SendEmail`, the 15-minute rule. **Not run (AWS change, Tim's yes).**
+- Not deployed: `sundial-service-public` waits on the package (the sweep's query needs the fields).
+
 ## 2026-12-17 — Dashboards: ZZ test overrides for the portal; marketing-spend PUT response documented (D-094)
 
 - **`docs/api-endpoints.md`:** `PUT /dashboards/marketing-spend` returns counts, never the saved rows — `rows` = how many the request sent (what the year now holds), `upserted` = inserted or changed, `deleted` = dropped; with a worked example. Re-read the grid with `GET`.

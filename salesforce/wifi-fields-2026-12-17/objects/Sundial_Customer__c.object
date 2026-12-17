@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Sundial_Customer__c - the six Wi-Fi fields added on 2026-12-17 ONLY (D-095). package.xml lists
+  them as CustomField members, so this file changes these six fields and nothing else on the
+  object. NEVER convert this to a whole-object deploy.
+-->
+<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fields>
+        <fullName>WiFi_Network_Name__c</fullName>
+        <description>The homeowner's Wi-Fi network name (SSID) for the battery install (D-095, 2026-12-17). From the customer's Wi-Fi form or typed by staff. Copied onto the Solar project at Create Project.</description>
+        <externalId>false</externalId>
+        <inlineHelpText>The home Wi-Fi network name the battery should join.</inlineHelpText>
+        <label>Wi-Fi Network Name</label>
+        <length>64</length>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>Text</type>
+        <unique>false</unique>
+    </fields>
+    <fields>
+        <fullName>WiFi_Password__c</fullName>
+        <description>The homeowner's Wi-Fi password for the battery install (D-095, 2026-12-17). Sundial reads it live only: it is never copied into the Supabase cache and never appears in a report. Copied onto the Solar project at Create Project.</description>
+        <externalId>false</externalId>
+        <inlineHelpText>The home Wi-Fi password, exactly as typed (it is case sensitive).</inlineHelpText>
+        <label>Wi-Fi Password</label>
+        <length>128</length>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>Text</type>
+        <unique>false</unique>
+    </fields>
+    <fields>
+        <fullName>WiFi_Form_Token__c</fullName>
+        <description>SHA-256 (hex) of the token in the customer's Wi-Fi form link (D-095). The token itself is never stored, so this value cannot be turned back into a working link. Written by sundial-service-public when the form email goes out.</description>
+        <caseSensitive>true</caseSensitive>
+        <externalId>true</externalId>
+        <label>Wi-Fi Form Token Hash</label>
+        <length>64</length>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>Text</type>
+        <unique>true</unique>
+    </fields>
+    <fields>
+        <fullName>WiFi_Form_Expires_At__c</fullName>
+        <description>When the customer's Wi-Fi form link stops working (D-095). Set when the form email goes out.</description>
+        <externalId>false</externalId>
+        <label>Wi-Fi Form Expires At</label>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>DateTime</type>
+    </fields>
+    <fields>
+        <fullName>WiFi_Form_Sent_At__c</fullName>
+        <description>When the Wi-Fi form email went to the customer (D-095). The sweep sends at most once per customer: a value here means do not send again. Clear it to send a fresh link.</description>
+        <externalId>false</externalId>
+        <label>Wi-Fi Form Sent At</label>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>DateTime</type>
+    </fields>
+    <fields>
+        <fullName>WiFi_Submitted_At__c</fullName>
+        <description>When the customer last submitted the Wi-Fi form (D-095).</description>
+        <externalId>false</externalId>
+        <label>Wi-Fi Submitted At</label>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>DateTime</type>
+    </fields>
+</CustomObject>

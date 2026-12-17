@@ -908,6 +908,13 @@ test("GET /service/tech/day: only my calls that day (+ anything I'm mid-way thro
   assert.deepEqual(office.body.calls.map((c) => c.number), ["SC-00001"]);
   const badDate = await call(h, "GET", "/service/tech/day", null, { date: "yesterday" });
   assert.equal(badDate.body.code, "DATE_INVALID");
+  // A cancelled call on my day is not on my phone (2026-12-17, Paige: SVC-02645 sat under a
+  // cancelled visit in the same slot). The office still sees it on the job page.
+  w.store.Sundial_Service_Call__c.push({ Id: "SC0000000000000019", Client__c: TENANT, Name: "SC-00019", Visit_Type__c: "Service", Sundial_Service_Job__c: "SVC000000000000003", Tech__c: "USR000000000000001", Scheduled_Start__c: "2026-09-14T14:00:00.000Z", Scheduled_End__c: "2026-09-14T16:00:00.000Z", Status__c: "Cancelled", Cancel_Reason__c: "Customer rescheduled", SystemModstamp: "2026-09-12T10:00:00Z", CreatedDate: "2026-09-12T10:00:00Z" });
+  const withCancelled = await call(h, "GET", "/service/tech/day", null, { date: "2026-09-14" });
+  assert.deepEqual(withCancelled.body.calls.map((c) => c.number), ["SC-00001"], "a cancelled call is off the tech's day");
+  const officeView = await call(makeHandler(w), "GET", "/service/tech/day", null, { date: "2026-09-14", techId: "USR000000000000001" });
+  assert.deepEqual(officeView.body.calls.map((c) => c.number), ["SC-00001"]);
 });
 
 test("GET /service/tech/calls/{id}: the whole call page; another tech's call is a 404, the office may read it", async () => {

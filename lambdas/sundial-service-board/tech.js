@@ -936,7 +936,11 @@ export function createTechHandlers(d, h) {
       if (!bounds) return bad(cors, "DATE_INVALID", "date must be YYYY-MM-DD.");
       const me = `Tech__c = '${soqlEscapeString(tech.Id)}'`;
       const [day, active, unscheduled, upcoming, dayRow] = await Promise.all([
-        loadTechCalls(`${me} AND Scheduled_Start__c >= ${h.soqlDateTime(bounds.from)} AND Scheduled_Start__c < ${h.soqlDateTime(bounds.to)}`, tenantId),
+        // Cancelled calls stay off the tech's day (2026-12-17, Paige: a cancelled Building A
+        // visit sat above the live Building D one in the same 7-9 slot on Jake's phone). The
+        // office keeps the history: the call is still on the job page and in Salesforce; only
+        // the tech's working list drops it, the same as the Schedule tab and the board.
+        loadTechCalls(`${me} AND Scheduled_Start__c >= ${h.soqlDateTime(bounds.from)} AND Scheduled_Start__c < ${h.soqlDateTime(bounds.to)} AND Status__c != 'Cancelled'`, tenantId),
         loadTechCalls(`${me} AND Status__c IN ('En Route', 'In Progress')`, tenantId),
         loadTechCalls(`${me} AND Status__c = 'Unscheduled'`, tenantId, "CreatedDate"),
         // The tech's next working day after this one: an empty day is not a broken app, and

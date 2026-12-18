@@ -23,9 +23,10 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [ ] Cache SQL for the non-secret Wi-Fi columns (Tim pastes), then regenerate the report catalog
 - [x] End-to-end on a ZZ battery customer + project: email arrives, form saves to both, Audit blocked while blank — 2026-12-17 (ZZ WIFI TEST records kept for Brad's look; archive after)
 - [x] D-095 am. 1: Harmon's own wording; `solarCompanyName` + `wifiReplyTo` brand keys — 2026-12-18
-- [ ] Deploy `sundial-service-public` with am. 1, then a ZZ test send to check the wording and Reply-To
-- [ ] Field manifest for sales roles: `node scripts/generate-field-configs.mjs --apply`, deploy the four reading Lambdas
-- [ ] Tim's yes → `WIFI_FORM_SEND_MODE=live`
+- [x] Deploy `sundial-service-public` with am. 1, then a ZZ test send to check the wording — 2026-12-18 (Harmon Solar logo via `solarLogoUrl`, 934eb84)
+- [x] Field manifest for sales roles (c1e452c), the four reading Lambdas deployed — 2026-12-18
+- [x] Tim's yes → `WIFI_FORM_SEND_MODE=live` — 2026-12-18 22:32 UTC; first live sweep sent 2
+- [ ] Archive the ZZ WIFI TEST customers and projects after Harmon's look
 
 ## 2026-12-16 — Reporting R2: office dashboards (D-094, `feat/r2-dashboards`)
 

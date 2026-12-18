@@ -29,6 +29,7 @@
 //     record of what the office decided, so the screen reopens exactly as it was left.
 
 import { soqlEscapeString } from "../../lib/salesforce.js";
+import { jobWords } from "../../lib/job-noun.js";
 import { EVENTS } from "../../lib/service-activity.js";
 import { LINE_SF_OBJECT, LINE_SELECT } from "./pricebook.js";
 import { JOB_SF_OBJECT } from "./fields.js";
@@ -285,7 +286,7 @@ export function createLaborHandlers(d, h) {
       const problems = entries.flatMap((e) => e.problems);
       if (problems.length) return bad(cors, "LABOR_INVALID", problems.join("; "));
       const est = job.Estimate__c ? await h.loadEstimate(job.Estimate__c, tenantId) : null;
-      if (!est) return bad(cors, "NO_ESTIMATE", "This job has no estimate to put labor lines on.");
+      if (!est) return bad(cors, "NO_ESTIMATE", `This ${jobWords(h.brandFor(ctx)).lower} has no estimate to put labor lines on.`);
       if (est.Status__c === "Invoiced") return jsonResponse(409, cors, { error: "locked", code: "ESTIMATE_INVOICED", message: "The invoice is issued; void it before changing billed labor." });
 
       const calls = await loadCompletedCalls(job.Id, tenantId);
@@ -296,7 +297,7 @@ export function createLaborHandlers(d, h) {
       let sort = 900; // labor lines sit after whatever the office priced by hand
       for (const e of entries) {
         const call = byId.get(e.id);
-        if (!call) return bad(cors, "CALL_INVALID", `${e.id} is not a completed call on this job.`);
+        if (!call) return bad(cors, "CALL_INVALID", `${e.id} is not a completed call on this ${jobWords(h.brandFor(ctx)).lower}.`);
         // 1. The call remembers the decision.
         const callFields = { Billable_to_Customer__c: e.billable };
         if (e.hours !== undefined) callFields.Billable_Hours__c = e.hours;

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  work-order-labels-2026-12-18 (Harmon) - display labels only.
+
+  1. "Service Job" is called "Work Order" everywhere Salesforce shows it: the object's label
+     and plural, its Name field ("Job Number" -> "Work Order Number"), the four lookups that
+     point at it, and the related-list labels of the eight lookups on it. ORG-WIDE: conops-demo
+     and Constructive Ops see "Work Order" too (Tim, 2026-12-18).
+  2. Customer + Solar Microinverter_Unit_Cost__c -> "Microinverter/String Inverter Unit Cost"
+     with help text; Microinverter_Qty__c -> "Microinverter/String Inverter Qty".
+     Default values unchanged (Solar 109.93 / 0; Customer has none).
+
+  NOTHING ELSE CHANGES. No API name (object, field, relationship, layout), no default, no
+  formula, no picklist value. Every file was retrieved from the live org on 2026-12-18 and
+  edited in place: label / pluralLabel / relationshipLabel / inlineHelpText only. The
+  object file carries the object's top-level settings verbatim and only the eight
+  relationship fields; a Metadata API deploy never deletes what a file leaves out.
+  Members are listed one by one. NEVER convert this to a whole-object deploy.
+
+  DEPLOY: see README.md (check-only validate first, then the real deploy); 17 components.
+-->
+<Package xmlns="http://soap.sforce.com/2006/04/metadata">
+    <types>
+        <members>Sundial_Service_Job__c</members>
+        <name>CustomObject</name>
+    </types>
+    <types>
+        <members>Sundial_Service_Job__c.Assigned_To__c</members>
+        <members>Sundial_Service_Job__c.Bill_To_Customer__c</members>
+        <members>Sundial_Service_Job__c.Client__c</members>
+        <members>Sundial_Service_Job__c.Estimate__c</members>
+        <members>Sundial_Service_Job__c.Originating_Commercial_Project__c</members>
+        <members>Sundial_Service_Job__c.Originating_Roofing_Project__c</members>
+        <members>Sundial_Service_Job__c.Originating_Solar_Project__c</members>
+        <members>Sundial_Service_Job__c.Sundial_Customer__c</members>
+        <members>Sundial_Estimate__c.Service_Job__c</members>
+        <members>Sundial_Service_Call__c.Sundial_Service_Job__c</members>
+        <members>Sundial_Service_Invoice__c.Service_Job__c</members>
+        <members>Sundial_Service_Payment__c.Service_Job__c</members>
+        <members>Sundial_Customer__c.Microinverter_Qty__c</members>
+        <members>Sundial_Customer__c.Microinverter_Unit_Cost__c</members>
+        <members>Sundial_Solar__c.Microinverter_Qty__c</members>
+        <members>Sundial_Solar__c.Microinverter_Unit_Cost__c</members>
+        <name>CustomField</name>
+    </types>
+    <version>62.0</version>
+</Package>

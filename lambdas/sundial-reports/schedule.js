@@ -46,7 +46,7 @@ import {
 } from "../../lib/report-schedule.js";
 import { buildDisabledEmail } from "../../lib/report-email.js";
 import { sendEmail } from "../../lib/email.js";
-import { queueExport, tenantPortalOrigin, summaryJob } from "./csv.js";
+import { queueExport, tenantPortalOrigin, summaryJob, tenantJobWords, relabelLabels } from "./csv.js";
 import { loadVisible, ownerNameOf, REPORTS_TABLE } from "./saved.js";
 import { heldGates } from "./gates.js";
 import { cleanupAssist } from "./assist.js";
@@ -258,9 +258,12 @@ export async function queueDelivery({ row, kind, to, skipped = 0, ownerIdentity,
     }
   }
   const portal = await tenantPortalOrigin(ownerIdentity?.tenantSlug ?? null);
+  // The owner's tenant's word for a service job (2026-12-18): the CSV header and the email body.
+  const words = await tenantJobWords(ownerIdentity?.tenantSlug ?? null);
+  if (bodyOutput) bodyOutput = relabelLabels(bodyOutput, words);
   const owner = ownerIdentity?.user ?? {};
   const job = {
-    type: def.type, wire: n.wire, output: n.output, rowLimit: n.rowLimit, stripped: n.stripped, objects: n.objects, ...summaryJob(n),
+    type: def.type, wire: n.wire, output: n.output, rowLimit: n.rowLimit, stripped: n.stripped, objects: n.objects, jobNoun: words.noun, ...summaryJob(n),
     // Link columns follow the export's own rule: ungrouped, and a type with record pages.
     portalOrigin: !n.wire.grouped && type && linkColumns(type).length ? portal : null,
     delivery: {

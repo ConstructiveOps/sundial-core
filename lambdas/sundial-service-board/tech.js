@@ -52,6 +52,7 @@ import { buildKey, publicUrlForKey, sanitizeFileName, registerFileMetadata, find
 import { syncCallNotesToJob } from "./job-notes.js";
 import { HCP_PHOTO_FOLDER, photoPrefix, jobPhotoPrefix, groupJobPhotos } from "../../lib/job-photos.js";
 import { CATEGORIES, fmtTime, jobLabel } from "../../lib/notify.js";
+import { DEFAULT_JOB_WORDS } from "../../lib/job-noun.js";
 // The job page's photo thumbnails (2026-10-22, D-072 amendment 15): made at upload, listed beside each photo.
 import { backfillThumbs, canThumbInline, makeThumb, thumbPrefix, withThumbUrls } from "../../lib/photo-thumbs.js";
 
@@ -514,10 +515,10 @@ export function resolveEventAt(v, now, floor) {
 }
 
 /** The "on my way" text. `first` = the customer's first name, `tech` = the tech's. */
-export function onMyWayText({ customerName, techFirstName, brandName, jobNumber }) {
+export function onMyWayText({ customerName, techFirstName, brandName, jobNumber, words = DEFAULT_JOB_WORDS }) {
   const first = customerName ? String(customerName).split(" ")[0] : "there";
   const who = `${techFirstName || "Your technician"}${brandName ? ` from ${brandName}` : ""}`;
-  return `Hi ${first}, ${who} is on the way to you now.${jobNumber ? ` (Job ${jobNumber})` : ""} Reply to this text if anything changes.`;
+  return `Hi ${first}, ${who} is on the way to you now.${jobNumber ? ` (${words.noun} ${jobNumber})` : ""} Reply to this text if anything changes.`;
 }
 
 /** The HCP migration's photo folder, the job photo prefixes and the grouping live in
@@ -695,6 +696,8 @@ export function priceBookMatches(rows, q, limit = 25) {
 }
 
 export function createTechHandlers(d, h) {
+  // What this tenant calls a service job in what people read (2026-12-18, lib/job-noun.js).
+  const wordsFor = async (ctx) => (h.wordsFor ? h.wordsFor(ctx) : DEFAULT_JOB_WORDS);
   const { CALL_SF_OBJECT, JOB_SF_OBJECT, CALL_SELECT, DEFAULTS, callToBoard, techName, jsonResponse, bad, notFound, sfError, CACHE } = h;
   const SELECT = `${CALL_SELECT}, ${TECH_CALL_EXTRA}`;
   const geofenceMeters = () => Math.max(25, num(d.env?.SERVICE_GEOFENCE_METERS) ?? 250);
@@ -1093,8 +1096,8 @@ export function createTechHandlers(d, h) {
         // The text. Skipped silently when the customer has no mobile; the app shows the outcome.
         if (body?.textCustomer !== false && job) {
           const custom = strOrNull(body?.message);
-          const text = custom ? custom.slice(0, MAX_TEXT_CHARS) : onMyWayText({ customerName: job.Customer_Name_at_Creation__c, techFirstName: tech.First_Name__c, brandName: (await h.brandNameFor(ctx)) || ctx.tenantSlug || "", jobNumber: job.Name });
-          const sent = await h.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, body: text, sentBy: { id: ctx.userId, name: ctx.actor?.name ?? techName(tech) } });
+          const text = custom ? custom.slice(0, MAX_TEXT_CHARS) : onMyWayText({ customerName: job.Customer_Name_at_Creation__c, techFirstName: tech.First_Name__c, brandName: (await h.brandNameFor(ctx)) || ctx.tenantSlug || "", jobNumber: job.Name, words: await wordsFor(ctx) });
+          const sent = await h.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, body: text, sentBy: { id: ctx.userId, name: ctx.actor?.name ?? techName(tech) }, words: await wordsFor(ctx) });
           extra.text = sent.ok ? { sent: true, to: sent.message?.toPretty ?? null } : { sent: false, reason: sent.code, detail: sent.code === "NO_PHONE" ? "No mobile number on this job." : sent.error };
         } else extra.text = { sent: false, reason: body?.textCustomer === false ? "SKIPPED" : "NO_JOB" };
       } else if (status === "In Progress") {
@@ -1189,7 +1192,7 @@ export function createTechHandlers(d, h) {
           exceptUserSfId: ctx.userId,
           category: CATEGORIES.TECH_ACTIVITY,
           kind: fields.Status__c === "In Progress" ? "clock_in" : fields.Status__c === "Complete" ? "complete" : "no_show",
-          title: `${who} ${verb} ${jobLabel(job ?? call.Sundial_Service_Job__r)}`,
+          title: `${who} ${verb} ${jobLabel(job ?? call.Sundial_Service_Job__r, await wordsFor(ctx))}`,
           body: [`${call.Name ?? "Call"} · ${fmtTime(at, DEFAULTS.timeZone)}`, extra.geofence?.distanceMeters != null && extra.geofence.verified === false ? "Outside the geofence" : null, fields.Status__c === "Complete" && fields.Duration_Minutes__c != null ? `${fields.Duration_Minutes__c} min on site` : null].filter(Boolean).join(" · "),
           url: job ? `/service/jobs/${job.Id}` : "/service/dispatch",
           recordType: "servicecall",
@@ -1363,7 +1366,7 @@ export function createTechHandlers(d, h) {
       const { tenantId, cors } = ctx;
       const call = await loadTechCall(params[0], tenantId);
       if (!call || !ownsCall(ctx, call)) return notFound(cors);
-      if (!call.Sundial_Service_Job__c) return bad(cors, "NO_JOB", "This call has no job to file photos under.");
+      if (!call.Sundial_Service_Job__c) return bad(cors, "NO_JOB", `This call has no ${(await wordsFor(ctx)).lower} to file photos under.`);
       const contentType = strOrNull(body?.contentType);
       if (!contentType || !/^image\//i.test(contentType)) return bad(cors, "NOT_AN_IMAGE", "Only images can be added as photos.");
       const size = num(body?.size);
@@ -1451,13 +1454,13 @@ export function createTechHandlers(d, h) {
       if (!job) return notFound(cors);
       const prefix = jobPhotoPrefix(job.Id);
       const key = strOrNull(query?.key) ?? strOrNull(body?.key);
-      if (!key || !key.startsWith(prefix) || key.includes("..")) return bad(cors, "KEY_INVALID", "That key does not belong to this job's photo folder.");
+      if (!key || !key.startsWith(prefix) || key.includes("..")) return bad(cors, "KEY_INVALID", `That key does not belong to this ${(await wordsFor(ctx)).lower}'s photo folder.`);
       // A key inside photos/{callId}/ recounts that call.
       const rest = key.slice(prefix.length);
       const slash = rest.indexOf("/");
       const callId = slash > 0 ? rest.slice(0, slash) : null;
       const call = callId ? await loadTechCall(callId, tenantId) : null;
-      if (callId && (!call || call.Sundial_Service_Job__c !== job.Id)) return bad(cors, "KEY_INVALID", "That key names a call that is not on this job.");
+      if (callId && (!call || call.Sundial_Service_Job__c !== job.Id)) return bad(cors, "KEY_INVALID", `That key names a call that is not on this ${(await wordsFor(ctx)).lower}.`);
       const r = await removePhoto(ctx, { key, jobId: job.Id, call, via: "office" });
       if (r.error) return r.error;
       const photos = await d.listPhotos(prefix).catch(() => []);
@@ -1510,7 +1513,7 @@ export function createTechHandlers(d, h) {
       const prefix = jobPhotoPrefix(job.Id);
       const key = strOrNull(body?.key);
       // The office's keys sit directly under photos/ — never inside a call's folder.
-      if (!key || !key.startsWith(prefix) || key.includes("..") || key.slice(prefix.length).includes("/")) return bad(cors, "KEY_INVALID", "That key does not belong to this job's photo folder.");
+      if (!key || !key.startsWith(prefix) || key.includes("..") || key.slice(prefix.length).includes("/")) return bad(cors, "KEY_INVALID", `That key does not belong to this ${(await wordsFor(ctx)).lower}'s photo folder.`);
       const supabase = await d.getSupabaseClient();
       let registered = false;
       try {

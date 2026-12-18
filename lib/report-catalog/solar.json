@@ -3835,7 +3835,7 @@
     {
       "column": "microinverter_unit_cost",
       "sfField": "Microinverter_Unit_Cost__c",
-      "label": "Microinverter Unit Cost",
+      "label": "Microinverter/String Inverter Unit Cost",
       "section": "Budget Inputs",
       "type": "number",
       "format": "currency",
@@ -3848,7 +3848,7 @@
     {
       "column": "microinverter_qty",
       "sfField": "Microinverter_Qty__c",
-      "label": "Microinverter Qty",
+      "label": "Microinverter/String Inverter Qty",
       "section": "Budget Inputs",
       "type": "number",
       "format": null,

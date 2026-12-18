@@ -1849,7 +1849,7 @@ test("D-078: SERVICE_BRAND_NAME names the PRIMARY tenant only — another tenant
     w.deps.getSecret = async (name) => {
       reads.push(name);
       if (name === "sundial/twilio") return { accountSid: "AC1", authToken: "tok", fromNumber: "+16025550000", defaultTenant: "harmon", ...(twilio || {}) };
-      if (name === "sundial/brand") return { default: { accentColor: "#111111" }, harmon: { companyName: "Harmon Service (secret)" }, ...(brand ? { [tenantSlug]: brand } : {}) };
+      if (name === "sundial/brand") return { default: { accentColor: "#111111" }, harmon: { companyName: "Harmon Service (secret)", jobNoun: "Work Order" }, ...(brand ? { [tenantSlug]: brand } : {}) };
       return {};
     };
     const as = (identity) => createNamed({ ...w.deps, resolveIdentity: async () => ({ ...identity, tenantSlug }) });
@@ -1861,12 +1861,19 @@ test("D-078: SERVICE_BRAND_NAME names the PRIMARY tenant only — another tenant
     return { w, reads, omw, email: w.emails[0] };
   };
 
-  // The primary tenant: the Lambda's own name, exactly as before — and the brand secret is never read.
+  // The primary tenant: the Lambda's own NAME, exactly as before — the secret's companyName is
+  // never used for it. Since 2026-12-18 the brand secret IS read on this path, for one thing
+  // only: the tenant's word for a service job (jobNoun, lib/job-noun.js) — Harmon's is
+  // "Work Order", and only the brand block can say so (D-078 amendment, see DECISIONS).
   const primary = await run({ tenantSlug: "harmon" });
-  assert.equal(primary.w.texts[0].msg.body, "Hi Cy, Jake from Harmon Electric is on the way to you now. (Job SVC-00003) Reply to this text if anything changes.");
+  assert.equal(primary.w.texts[0].msg.body, "Hi Cy, Jake from Harmon Electric is on the way to you now. (Work Order SVC-00003) Reply to this text if anything changes.");
+  assert.ok(primary.email.text.includes("(Work Order SVC-00001)"), primary.email.text);
   assert.equal(primary.w.texts[0].msg.from, "+16025550000", "and the shared line is still its line");
   assert.ok(primary.email.subject.startsWith("Your service appointment from Harmon Electric — "), primary.email.subject);
-  assert.ok(!primary.reads.includes("sundial/brand"), "no new Secrets Manager read on the primary tenant's path");
+  assert.ok(!primary.w.texts[0].msg.body.includes("Harmon Service (secret)"), "the primary tenant's name never comes from the secret");
+  // run() builds two handlers (the office's, then the tech's), each with its own five-minute
+  // brand cache: at most one read each, however many times the word is printed.
+  assert.ok(primary.reads.filter((r) => r === "sundial/brand").length <= 2, "the brand is read at most once per handler — the loader's cache serves the rest");
 
   // Another tenant with a name and a number of its own.
   const demo = await run({ tenantSlug: "conops-demo", brand: { companyName: "Constructive Operations" }, twilio: { tenantNumbers: { "conops-demo": "+16025550142" } } });

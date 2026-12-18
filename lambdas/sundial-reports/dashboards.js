@@ -30,6 +30,8 @@ import { resolvePeriod, comparisonRange, pickAssignment, PERIOD_KEYS } from "../
 import { makeEngine, metricFor, NotAvailable, TYPES_FOR_SHAPE, drillFor } from "../../lib/dashboard-metrics.js";
 import { liveCatalog } from "../../lib/report-live-picklists.js";
 import { heldGates } from "./gates.js";
+import { tenantJobWords } from "./csv.js";
+import { relabelServiceWidget } from "../../lib/job-noun.js";
 import { loadVisible } from "./saved.js";
 
 export const READ_ACTION = "dashboards.read";
@@ -158,12 +160,17 @@ async function dashboardForMe({ supabase, identity, access, tenantId, qs, cors, 
   });
 
   const asOf = oldest(sources.map((s) => synced.get(s)).filter(Boolean));
+  // A Service widget's text in the tenant's own word for a service job (2026-12-18, Harmon
+  // "Work Order"; lib/job-noun.js). The brand is read only when such a widget is on the page.
+  const hasService = out.some((x) => String(x.metricKey ?? "").startsWith("service."));
+  const words = hasService ? await tenantJobWords(identity?.tenantSlug) : null;
+  const shown = words ? out.map((x) => relabelServiceWidget(x, words)) : out;
   const res = jsonResponse(200, cors, {
     dashboard: { id: dash.id, name: dash.name, description: dash.description ?? null, resolvedBy: picked.resolvedBy },
     period: p.period,
     periods: PERIOD_KEYS,
     asOf,
-    widgets: out,
+    widgets: shown,
   });
   console.log(JSON.stringify({
     dashboard: dash.id, resolvedBy: picked.resolvedBy, period: p.period.key, widgets: out.length,

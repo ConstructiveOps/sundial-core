@@ -66,6 +66,7 @@ import { createDayHandlers } from "./day.js";
 import { eventOccurrences, MAX_OCCURRENCES, REPEATS } from "./events.js";
 import { syncCallNotesToJob } from "./job-notes.js";
 import { CATEGORIES, createNotifier, fmtWhen, jobLabel } from "../../lib/notify.js";
+import { DEFAULT_JOB_WORDS } from "../../lib/job-noun.js";
 import { createTenantSettings } from "../../lib/tenant-settings.js";
 import { OPEN_CALL_STATUSES, UNSCHEDULED_JOB_STATUSES, localDay, nextJobStatus } from "../../lib/job-status.js";
 
@@ -320,7 +321,7 @@ export function formatWindow(startIso, endIso, timeZone = DEFAULTS.timeZone) {
   return `${day}, ${t.format(s)} – ${t.format(e)}`.replace(/\u202f/g, " ");
 }
 
-export function buildAppointmentEmail({ kind, jobNumber, customerName, window, techFirstName, brandName, reason }) {
+export function buildAppointmentEmail({ kind, jobNumber, customerName, window, techFirstName, brandName, reason, words = DEFAULT_JOB_WORDS }) {
   const who = brandName ? ` from ${brandName}` : "";
   const first = customerName ? customerName.split(" ")[0] : "there";
   let subject;
@@ -332,7 +333,7 @@ export function buildAppointmentEmail({ kind, jobNumber, customerName, window, t
     subject = `${kind === "updated" ? "Updated: your" : "Your"} service appointment${who} — ${window}`;
     body = `Hi ${first},\n\n${kind === "updated" ? "Your service appointment has been updated. " : ""}${
       techFirstName ? `${techFirstName} is scheduled to visit ` : "A technician is scheduled to visit "
-    }on ${window}.${jobNumber ? ` (Job ${jobNumber})` : ""}\n\nIf that time no longer works, just reply to this email or give us a call.`;
+    }on ${window}.${jobNumber ? ` (${words.noun} ${jobNumber})` : ""}\n\nIf that time no longer works, just reply to this email or give us a call.`;
   }
   const html = `<p>${body.replace(/\n\n/g, "</p><p>").replace(/\n/g, "<br>")}</p>`;
   return { subject, text: body, html };
@@ -519,6 +520,16 @@ export function createHandler(deps = {}) {
   // or none — never "… from <the primary tenant>" on a text to somebody else's customer.
   const tenantSettings = d.tenantSettings ?? createTenantSettings({ getSecret: d.getSecret, env: d.env });
   const brandNameFor = async (ctx) => (await tenantSettings.companyNameFor(ctx?.tenantSlug, DEFAULTS.brandName)) || "";
+  // What this tenant calls a service job in what people read (2026-12-18, lib/job-noun.js) —
+  // "Job" unless its sundial/brand block says otherwise (Harmon: "Work Order"). Read only on
+  // the paths that print the word; never a reason to fail one.
+  const wordsFor = async (ctx) => {
+    try {
+      return await tenantSettings.jobWordsFor(ctx?.tenantSlug);
+    } catch {
+      return DEFAULT_JOB_WORDS;
+    }
+  };
   /**
    * Tell a tech about their call. kind: scheduled | moved | reassigned_away | cancelled.
    * The dedupe key carries the call's modstamp-ish `stamp` so a genuine second move rings
@@ -527,7 +538,7 @@ export function createHandler(deps = {}) {
   async function notifyTech(ctx, { kind, techId, call, job, stamp, suffix = "" }) {
     if (!techId) return;
     const when = call?.Scheduled_Start__c ? fmtWhen(call.Scheduled_Start__c, DEFAULTS.timeZone) : null;
-    const label = (isEventCall(call) ? `Event · ${call.Event_Name__c ?? ""}`.trim() : jobLabel(job ?? call?.Sundial_Service_Job__r)) + suffix;
+    const label = (isEventCall(call) ? `Event · ${call.Event_Name__c ?? ""}`.trim() : jobLabel(job ?? call?.Sundial_Service_Job__r, await wordsFor(ctx))) + suffix;
     const title =
       kind === "scheduled" ? `New call${when ? ` ${when}` : ""}: ${label}` :
       kind === "moved" ? `Moved to ${when ?? "a new time"}: ${label}` :
@@ -599,6 +610,7 @@ export function createHandler(deps = {}) {
       techFirstName: tech?.First_Name__c ?? null,
       brandName: await brandNameFor(ctx),
       reason,
+      words: await wordsFor(ctx),
     });
     const sent = await d.sendEmail({ to: email, subject: msg.subject, text: msg.text, html: msg.html });
     return sent.ok ? { notified: true, detail: null, recipient: email } : { notified: false, detail: `Email failed: ${sent.error}` };
@@ -770,7 +782,7 @@ export function createHandler(deps = {}) {
       const job = await loadJob(params[0], tenantId);
       if (!job) return notFound(cors);
       if (["Closed", "Paid", "Invoiced"].includes(job.Status__c)) {
-        return jsonResponse(409, cors, { error: "job_closed", code: "JOB_CLOSED", status: job.Status__c, message: "This job is billed or closed; reopen it before scheduling." });
+        return jsonResponse(409, cors, { error: "job_closed", code: "JOB_CLOSED", status: job.Status__c, message: `This ${(await wordsFor(ctx)).lower} is billed or closed; reopen it before scheduling.` });
       }
       const techId = strOrNull(body?.techId);
       const start = snapToSlot(isoOrNull(body?.start));
@@ -1159,7 +1171,7 @@ export function createHandler(deps = {}) {
     H,
     createTechHandlers(d, {
       CALL_SF_OBJECT, JOB_SF_OBJECT, USER_SF_OBJECT, CALL_SELECT, DEFAULTS, CACHE,
-      callToBoard, techName, soqlDateTime, loadTech, loadTechs, loadJob, loadJobCalls, settleJobStatus, act, markStale, announce, sms, notifier, brandNameFor,
+      callToBoard, techName, soqlDateTime, loadTech, loadTechs, loadJob, loadJobCalls, settleJobStatus, act, markStale, announce, sms, notifier, brandNameFor, wordsFor,
       jsonResponse, bad, notFound, sfError, notesDeps, days: days.ops,
     })
   );

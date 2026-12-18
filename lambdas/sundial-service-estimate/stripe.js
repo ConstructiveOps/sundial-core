@@ -38,6 +38,7 @@
 //     ever updates it. A decline leaves a Failed row with Stripe's reason for the office.
 
 import { soqlEscapeString } from "../../lib/salesforce.js";
+import { DEFAULT_JOB_WORDS, jobWords } from "../../lib/job-noun.js";
 import { EVENTS } from "../../lib/service-activity.js";
 import { getSecret as realGetSecret } from "../../lib/secrets.js";
 import { defaultPaymentMethod, ensureStripeCustomer, fromCents, stripeForTenant, toCents, verifyWebhookSignature, StripeError } from "../../lib/stripe.js";
@@ -291,7 +292,7 @@ export function createStripeHandlers(d, h) {
         const paidOff = invoice && invoice.Status__c === "Paid"; // settleMoney mutates the invoice it settled
         await h.notifier.toOffice({
           tenantId, category: "money", kind: kind === "deposit" ? "deposit_paid" : "invoice_paid",
-          title: `${kind === "deposit" ? "Deposit" : "Payment"} received: $${amount.toFixed(2)} on ${label || "a job"}`,
+          title: `${kind === "deposit" ? "Deposit" : "Payment"} received: $${amount.toFixed(2)} on ${label || jobWords(h.brandFor ? h.brandFor(ctx) : null).a}`,
           body: invoice ? `${invoice.Name}${paidOff ? " is paid in full" : settled?.balance != null ? ` · balance $${Number(settled.balance).toFixed(2)}` : ""}` : "Paid online by card",
           url: `/service/jobs/${job.Id}`, recordType: "job", recordSfId: job.Id, dedupeKey: `money:paid:${pi.id}`,
         });
@@ -312,7 +313,7 @@ export function createStripeHandlers(d, h) {
     if (h.notifier) {
       await h.notifier.toOffice({
         tenantId, category: "money", kind: "payment_failed",
-        title: `Card payment failed: $${(Number(existing.Amount__c) || 0).toFixed(2)}${existing.Service_Job__c ? "" : " (no job)"}`,
+        title: `Card payment failed: $${(Number(existing.Amount__c) || 0).toFixed(2)}${existing.Service_Job__c ? "" : ` (no ${jobWords(h.brandFor ? h.brandFor(systemCtx(tenantId, slug, cors)) : null).lower})`}`,
         body: String(reason).slice(0, 200),
         url: existing.Service_Job__c ? `/service/jobs/${existing.Service_Job__c}` : "/service/invoices", recordType: existing.Service_Job__c ? "job" : null, recordSfId: existing.Service_Job__c ?? null, dedupeKey: `money:failed:${pi.id}`,
       });
@@ -438,7 +439,7 @@ export function createStripeHandlers(d, h) {
     const { stripe, customer, paymentMethodId: pm } = cof;
     // Pending in Sundial first — refuse to double-charge while an earlier charge is still in flight.
     const pending = (await money.loadJobPayments(job.Id, tenantId)).find((p) => (invoice ? p.Invoice__c === invoice.Id : !p.Invoice__c) && p.Status__c === "Pending" && p.Stripe_Payment_Intent_Id__c);
-    if (pending) return { ok: false, code: "CHARGE_PENDING", message: `A card charge (${pending.Stripe_Payment_Intent_Id__c}) is still processing on this ${invoice ? "invoice" : "job"}.` };
+    if (pending) return { ok: false, code: "CHARGE_PENDING", message: `A card charge (${pending.Stripe_Payment_Intent_Id__c}) is still processing on this ${invoice ? "invoice" : jobWords(h.brandFor ? h.brandFor(ctx) : null).lower}.` };
     const metadata = { tenant: ctx.tenantSlug || "", tenantId, jobId: job.Id, invoiceId: invoice?.Id || "", estimateId: job.Estimate__c || "", customerId: customer.Id, kind };
     const brandName = h.brandFor ? h.brandFor(ctx).companyName || "Sundial" : "Sundial";
     const description = `${invoice ? invoice.Name : `${job.Name} deposit`} — ${brandName}`.slice(0, 200);
@@ -543,7 +544,7 @@ export function createStripeHandlers(d, h) {
    * the box's prefill (`sendDefaults`: the payer's number / email; the homeowner's, then the
    * job's snapshot, only when the homeowner pays) and the dropdown (`phoneOptions`).
    */
-  async function cardRecipients(job, tenantId, payerLoaded = undefined) {
+  async function cardRecipients(job, tenantId, payerLoaded = undefined, words = DEFAULT_JOB_WORDS) {
     const payerId = payerCustomerIdOf(job);
     const payer = payerLoaded !== undefined && payerLoaded?.Id === payerId ? payerLoaded : payerId ? await loadCustomer(payerId, tenantId) : null;
     const homeowner = payerIsHomeowner(job);
@@ -551,7 +552,7 @@ export function createStripeHandlers(d, h) {
     const home = homeId && homeId === payer?.Id ? payer : homeId ? await loadCustomer(homeId, tenantId) : null;
     const snapshot = { email: job.Primary_Email_at_Creation__c, phone: job.Primary_Phone_at_Creation__c, name: job.Customer_Name_at_Creation__c };
     const defaults = homeowner ? sendDefaults({ payer: null, customer: payer ?? home, snapshot }) : sendDefaults({ payer, customer: null, snapshot: {} });
-    const options = phoneOptions({ payer: homeowner ? null : payer, customer: home, snapshot });
+    const options = phoneOptions({ payer: homeowner ? null : payer, customer: home, snapshot, words });
     return { payer, home, homeowner, defaults, options };
   }
   const cardView = (cof) => ({ configured: cof.configured, mode: cof.mode, cardOnFile: cof.cardOnFile, card: cof.card ? { brand: cof.card.brand, last4: cof.card.last4, expMonth: cof.card.expMonth, expYear: cof.card.expYear } : null, stripeError: cof.error ?? null });
@@ -571,7 +572,7 @@ export function createStripeHandlers(d, h) {
       const invoice = (await money.loadJobInvoices(job.Id, tenantId)).find((i) => i.Status__c !== "Void") ?? null;
       const due = await owedOn({ job, invoice, tenantId });
       const link = await customerLinkFor(job, tenantId, ctx).catch(() => ({ url: null }));
-      const who = await cardRecipients(job, tenantId, cof.customer ?? undefined);
+      const who = await cardRecipients(job, tenantId, cof.customer ?? undefined, jobWords(h.brandFor ? h.brandFor(ctx) : null));
       const textable = (v) => (isTextablePhone(v) ? v : null);
       return jsonResponse(200, cors, {
         jobId: job.Id,
@@ -609,7 +610,7 @@ export function createStripeHandlers(d, h) {
       const base = String(h.portalBaseUrl?.(ctx) || "").replace(/\/+$/, "");
       if (!base) return jsonResponse(503, cors, noPublicUrl(ctx));
       const customer = await loadCustomer(payerCustomerIdOf(job), tenantId);
-      if (!customer) return jsonResponse(409, cors, { error: "no_customer", code: "NO_CUSTOMER", message: "This job has no customer record to keep a card for." });
+      if (!customer) return jsonResponse(409, cors, { error: "no_customer", code: "NO_CUSTOMER", message: `This ${jobWords(h.brandFor ? h.brandFor(ctx) : null).lower} has no customer record to keep a card for.` });
       let stripeCustomerId = customer.Stripe_Customer_Id__c || null;
       try {
         const ensured = await ensureStripeCustomer(stripe.client, {
@@ -664,7 +665,7 @@ export function createStripeHandlers(d, h) {
       const homeowner = payerIsHomeowner(job);
       const link = await customerLinkFor(job, tenantId, ctx);
       if (!link.url) {
-        if (!job.Estimate__c) return jsonResponse(409, cors, { error: "no_link", code: "NO_ESTIMATE_LINK", message: "This job has no estimate to link to." });
+        if (!job.Estimate__c) return jsonResponse(409, cors, { error: "no_link", code: "NO_ESTIMATE_LINK", message: `This ${jobWords(h.brandFor ? h.brandFor(ctx) : null).lower} has no estimate to link to.` });
         const why = noPublicUrl(ctx); // the primary tenant keeps its old code; another tenant is told its address is missing
         return jsonResponse(409, cors, { error: "no_link", code: isPrimaryTenant(ctx.tenantSlug) ? "NO_ESTIMATE_LINK" : why.code, message: why.message });
       }
@@ -682,8 +683,8 @@ export function createStripeHandlers(d, h) {
           const who = homeowner ? "The customer" : payerDisplayName(payer) || "The payer";
           return jsonResponse(409, cors, { error: "send_failed", code: "NO_PHONE", message: `${who} has no mobile number on file — enter one.` });
         }
-        const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: toPhone, body: text, sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null } });
-        if (!r.ok) return jsonResponse(r.code === "NO_PHONE" ? 409 : 502, cors, { error: "send_failed", code: r.code || "SMS_FAILED", message: r.code === "NO_PHONE" ? "No mobile number on this job — enter one." : r.error || "The text could not be sent." });
+        const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: toPhone, body: text, sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null }, words: jobWords(h.brandFor ? h.brandFor(ctx) : null) });
+        if (!r.ok) return jsonResponse(r.code === "NO_PHONE" ? 409 : 502, cors, { error: "send_failed", code: r.code || "SMS_FAILED", message: r.code === "NO_PHONE" ? `No mobile number on this ${jobWords(h.brandFor ? h.brandFor(ctx) : null).lower} — enter one.` : r.error || "The text could not be sent." });
         await h.act(ctx, { event: EVENTS.JOB_UPDATED, recordType: "job", recordSfId: job.Id, jobSfId: job.Id, estimateSfId: job.Estimate__c ?? null, details: { cardLink: "sms", to: r.to ?? null, via: "office" } });
         return jsonResponse(200, cors, { success: true, via, to: r.to ?? null, url: link.url });
       }

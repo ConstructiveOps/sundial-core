@@ -4290,3 +4290,21 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 5. **Hand to Sales is not built.** The Second Follow-Up column is the hand-off queue for now; who receives a hand-off (Harmon's reps or Nonstop's drip) is Paige's call (TASKS).
 
 **Consequences.** No Setup, no package, no new route. `fields.js` (shared with the public Lambda) reads both dates; the Estimates list projection carries them plus `last_viewed_at`. The report catalog and glossary are regenerated (labels from the field workbook). Deploy sundial-service-estimate, sundial-service-public (shares `fields.js`), sundial-sf-query, sundial-reports.
+
+## D-096 (2026-12-18): a tenant's word for a service job — Harmon's "Work Order" — is display text, per tenant, from `sundial/brand`
+
+**Context.** Harmon calls a service job a "Work Order". Sundial's backend serves every tenant (D-078), so a hard-coded rename would reach conops-demo too. The Salesforce labels are org-wide by nature (Tim accepted that for Salesforce only).
+
+**Decision.**
+1. **Salesforce:** the object, its Name field, the four lookups and the related lists read "Work Order"; every API name stays (package `work-order-labels-2026-12-18`).
+2. **Backend:** `jobNoun` in a tenant's `sundial/brand` block, "Job" when blank. **`lib/job-noun.js` is its one home** — `jobWords()` (noun / sentence / lower / with article), `relabelServiceJob()` for the generated report labels, `relabelServiceWidget()` for `service.*` dashboard widgets. A tenant on the default gets its text back unchanged.
+3. **Display text only.** Never an API name, route, JSON key, file name, activity event, Files category or Acumatica mapping. Solar "job" text (Harmon Job #, Total Job Cost, GP per job) never goes through it.
+4. **Left as they are (Tim):** the sf-update tax-zone refusal message and the "Job Report" Files category. The report assistant's prompt renames nothing; one line says the two words mean the same record.
+
+**Consequences.** A new service-job sentence a person reads goes through `jobWords`. The report catalog keeps saying "Service Job"; the reports Lambda relabels at the edge.
+
+## D-078 amendment 1 (2026-12-18): the primary tenant reads `sundial/brand` for its word for a service job
+
+**Context.** D-078 rule 10: the primary tenant pays nothing — no new Secrets Manager read on its paths. D-096 stores the word in `sundial/brand`, and Harmon (the primary tenant) is the tenant whose word differs.
+
+**Decision (Tim, 2026-12-18).** Harmon reads `sundial/brand` **only on the paths that print the word**, through the brand loader's five-minute cache (`lib/tenant-settings.js` `jobWordsFor`). Its company NAME still comes from `SERVICE_BRAND_NAME`, never the secret. An unreadable secret is "Job", never a failure. Every other part of rule 10 stands.

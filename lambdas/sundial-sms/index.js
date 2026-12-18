@@ -32,6 +32,8 @@
 // Value-safety: never logs the auth token, a phone number in full, or a message body.
 
 import { resolveIdentity as realResolveIdentity } from "../../lib/identity.js";
+import { createTenantSettings } from "../../lib/tenant-settings.js";
+import { DEFAULT_JOB_WORDS } from "../../lib/job-noun.js";
 import { sfQuery as realSfQuery, soqlEscapeString } from "../../lib/salesforce.js";
 import { getSupabaseClient as realGetSupabaseClient } from "../../lib/supabase.js";
 import { getSecret as realGetSecret } from "../../lib/secrets.js";
@@ -120,6 +122,15 @@ export function createHandler(deps = {}) {
   // that job today. Best-effort, after the row is stored.
   const notifier = d.notifier ?? createNotifier({ getSupabaseClient: d.getSupabaseClient, getSecret: d.getSecret, broadcast: d.broadcast, now: d.now, env: d.env });
   const CALL_SF_OBJECT = "Sundial_Service_Call__c";
+  // What this tenant calls a service job in the notification titles (2026-12-18, lib/job-noun.js).
+  const tenantSettings = d.tenantSettings ?? createTenantSettings({ getSecret: d.getSecret, env: d.env });
+  const wordsForSlug = async (slug) => {
+    try {
+      return await tenantSettings.jobWordsFor(slug);
+    } catch {
+      return DEFAULT_JOB_WORDS;
+    }
+  };
   /** The tech(s) on this job today: live (En Route / In Progress) or scheduled for today's local date. */
   async function techsOnJobToday(tenantId, jobId) {
     const rows = await d.sfQuery(
@@ -130,7 +141,8 @@ export function createHandler(deps = {}) {
     const today = d.now().toLocaleDateString("en-CA", { timeZone: tz });
     return [...new Set((rows || []).filter((c) => c.Tech__c && (c.Status__c !== "Scheduled" || (c.Scheduled_Start__c && new Date(c.Scheduled_Start__c).toLocaleDateString("en-CA", { timeZone: tz }) === today))).map((c) => c.Tech__c))];
   }
-  async function notifyInbound(tenantId, match, row) {
+  async function notifyInbound(tenantId, match, row, slug = null) {
+    const words = await wordsForSlug(slug);
     let job = null;
     try {
       job = match.jobId ? await loadJob(match.jobId, tenantId) : null;
@@ -144,7 +156,7 @@ export function createHandler(deps = {}) {
       tenantId,
       category: CATEGORIES.CUSTOMER_MESSAGE,
       kind: "text",
-      title: `Text from ${from}${job ? ` · ${job.Name}` : " (no job matched)"}`,
+      title: `Text from ${from}${job ? ` · ${job.Name}` : ` (no ${words.lower} matched)`}`,
       body: preview,
       url,
       recordType: job ? "job" : null,
@@ -160,7 +172,7 @@ export function createHandler(deps = {}) {
             userSfIds: techs,
             category: CATEGORIES.CUSTOMER_TEXT,
             kind: "text",
-            title: `${from} texted: ${jobLabel(job)}`,
+            title: `${from} texted: ${jobLabel(job, words)}`,
             body: preview,
             url: `/tech/jobs/${job.Id}`,
             recordType: "job",
@@ -347,7 +359,7 @@ export function createHandler(deps = {}) {
       console.log(`sms inbound: sid ${params.MessageSid} tenant ${slug} (${tenantId}) matched=${match.how} job=${match.jobId ?? "-"} stored=${data?.length ? "new" : "duplicate"}`);
       if (data?.[0]) {
         await announce(tenantId, match.jobId, { kind: "received", message: messageToView(data[0]) });
-        await notifyInbound(tenantId, match, data[0]);
+        await notifyInbound(tenantId, match, data[0], slug);
       }
       return twiml(200);
     },

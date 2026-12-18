@@ -49,6 +49,7 @@ import { normalizeDefinition } from "../../lib/report-def.js";
 import { reportType } from "../../lib/report-types.js";
 import { csvHeader, csvRows, exportKey, downloadName, linkColumns, cleanOrigin, summaryCsvHeader, createSummaryCsv, REPORTS_BUCKET, REPORTS_REGION } from "../../lib/report-csv.js";
 import { createTenantSettings } from "../../lib/tenant-settings.js";
+import { DEFAULT_JOB_WORDS, jobWords, relabelLabels, relabelServiceJob } from "../../lib/job-noun.js";
 import { isUuid } from "../../lib/saved-reports.js";
 
 export const EXPORTS_TABLE = "sundial_report_exports";
@@ -65,6 +66,19 @@ let s3;
 let lambda;
 let settings;
 const tenantSettings = () => (settings ??= createTenantSettings());
+
+/**
+ * What this tenant calls a service job (2026-12-18, lib/job-noun.js) — the report labels say
+ * "Service Job" for everybody and are relabelled at the edge. "Job" (no change) on any failure.
+ */
+export { relabelLabels };
+export async function tenantJobWords(tenantSlug) {
+  try {
+    return await tenantSettings().jobWordsFor(tenantSlug);
+  } catch {
+    return DEFAULT_JOB_WORDS;
+  }
+}
 
 /** The tenant's portal origin ("https://host"), or null when it has none (D-078: never another tenant's). */
 export async function tenantPortalOrigin(tenantSlug) {
@@ -96,7 +110,9 @@ export async function startExport({ def, reportId = null, tenantId, tenantSlug =
   if (!n.ok) return jsonResponse(n.status, cors, n.body);
 
   const portalOrigin = await exportOrigin(reportType(def.type), n.wire, tenantSlug);
-  const job = { type: def.type, wire: n.wire, output: n.output, rowLimit: n.rowLimit, stripped: n.stripped, objects: n.objects, portalOrigin, ...summaryJob(n) };
+  // The tenant's word for a service job rides on the job: the worker relabels the header with it.
+  const jobNoun = (await tenantJobWords(tenantSlug)).noun;
+  const job = { type: def.type, wire: n.wire, output: n.output, rowLimit: n.rowLimit, stripped: n.stripped, objects: n.objects, portalOrigin, jobNoun, ...summaryJob(n) };
   const q = await queueExport({ tenantId, ownerProfileId: profileId, reportId, reportType: def.type, job });
   if (q.error === "QUEUE_FAILED") return jsonResponse(500, cors, { error: "server_error" });
   if (q.error) return jsonResponse(502, cors, { error: "worker_invoke_failed", code: "WORKER_INVOKE_FAILED" });
@@ -294,7 +310,10 @@ export async function runExport(exportId, { remainingMs = () => Infinity, asOfFo
     // group and a grand total at the end. The grand totals ride on the FIRST page only.
     const summary = job.wire.details === true && job.group ? createSummaryCsv({ output: job.output, group: job.group, totals: job.totals ?? [], links, origin }) : null;
     let grand = null;
-    await writer.write(summary ? summaryCsvHeader(job.output, job.group, job.totals ?? [], type, links) : csvHeader(job.output, type, links));
+    // The header in the tenant's own word for a service job (2026-12-18); an export queued
+    // before then has no jobNoun and keeps the catalog's wording.
+    const header = summary ? summaryCsvHeader(job.output, job.group, job.totals ?? [], type, links) : csvHeader(job.output, type, links);
+    await writer.write(relabelServiceJob(header, jobWords(job.jobNoun)));
     for (;;) {
       if (remainingMs() < STOP_BEFORE_END_MS) throw new ExportError("CSV_TOO_SLOW");
       const limit = Math.min(job.wire.limit, job.rowLimit - rows);

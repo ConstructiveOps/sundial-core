@@ -88,6 +88,7 @@
 // recorded Salesforce calls and no module mocking.
 
 import { randomBytes } from "node:crypto";
+import { DEFAULT_JOB_WORDS, jobWords } from "../../lib/job-noun.js";
 import { resolveIdentity as realResolveIdentity } from "../../lib/identity.js";
 import {
   sfQuery as realSfQuery,
@@ -934,7 +935,7 @@ export function createHandler(deps = {}) {
     return { fields: { [TAX_ZONE_CODE_FIELD]: r.zone.code, [TAX_ZONE_LABEL_FIELD]: r.zone.label }, matched: true, zoneCode: r.zone.code, label: r.zone.label, via: r.via };
   }
   const zoneSummary = (z) => (z ? { matched: z.matched, zoneCode: z.zoneCode ?? null, label: z.label ?? null, needed: !z.matched, reason: z.reason ?? null } : null);
-  const zoneWarnings = (z) => (z && !z.matched ? [`Tax zone needed: the customer's city${z.normalized ? ` ("${z.normalized}")` : ""} is not an Acumatica tax zone — pick the zone on the job before invoicing.`] : []);
+  const zoneWarnings = (z, w = DEFAULT_JOB_WORDS) => (z && !z.matched ? [`Tax zone needed: the customer's city${z.normalized ? ` ("${z.normalized}")` : ""} is not an Acumatica tax zone — pick the zone on the ${w.lower} before invoicing.`] : []);
 
   // --- totals: recompute + persist ----------------------------------------------
   // Tax_Rate__c / Tax_Jurisdiction__c are written with the totals — the zone's, as of today
@@ -1520,10 +1521,10 @@ export function createHandler(deps = {}) {
       if (!call || !(ctx.scope === "tenant" || (ctx.userId && call.Tech__c === ctx.userId))) return notFound(cors);
       if (call.Status__c === "Cancelled") return jsonResponse(409, cors, { error: "cancelled", code: "CALL_CANCELLED", message: "This call was cancelled by the office." });
       const job = call.Sundial_Service_Job__c ? await loadJob(call.Sundial_Service_Job__c, tenantId) : null;
-      if (!job?.Estimate__c) return jsonResponse(409, cors, { error: "no_estimate", code: "NO_ESTIMATE", message: "This job has no estimate yet — ask the office to create one." });
+      if (!job?.Estimate__c) return jsonResponse(409, cors, { error: "no_estimate", code: "NO_ESTIMATE", message: `This ${jobWords(brandFor(ctx)).lower} has no estimate yet — ask the office to create one.` });
       const est = await loadEstimate(job.Estimate__c, tenantId);
       if (!est) return notFound(cors);
-      if (est.Status__c === "Invoiced") return jsonResponse(409, cors, { error: "locked", code: "ESTIMATE_INVOICED", message: "This job is already invoiced; the office can add a change order." });
+      if (est.Status__c === "Invoiced") return jsonResponse(409, cors, { error: "locked", code: "ESTIMATE_INVOICED", message: `This ${jobWords(brandFor(ctx)).lower} is already invoiced; the office can add a change order.` });
       const specs = (Array.isArray(body?.lines) ? body.lines : [body]).map((spec) => ({
         ...(spec && typeof spec === "object" ? spec : {}),
         stage: "Proposed",
@@ -1819,7 +1820,7 @@ export function createHandler(deps = {}) {
           // The job's conversation when there is a job; before one, the text is kept against
           // the customer (it joins no thread until a job exists).
           const threadJob = { Id: est.Service_Job__c ?? null, Sundial_Customer__c: est.Sundial_Customer__c ?? null, Primary_Phone_at_Creation__c: est.Primary_Phone_at_Creation__c ?? null };
-          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job: threadJob, to: recipients.phone, body: buildEstimateText({ est, total: totals.total, url, brandName: brand.companyName, message }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null } });
+          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job: threadJob, to: recipients.phone, body: buildEstimateText({ est, total: totals.total, url, brandName: brand.companyName, message }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null }, words: jobWords(brand) });
           if (r.ok) {
             textedTo = r.to ?? recipients.phone;
             delivery = delivery === "email" ? "both" : "sms";
@@ -2093,7 +2094,7 @@ export function createHandler(deps = {}) {
         totals: totals.fields,
         rejectedFields: [...est.rejected, ...job.rejected],
         taxZone: zoneSummary(job.taxZone),
-        warnings: [...warnings, ...zoneWarnings(job.taxZone)],
+        warnings: [...warnings, ...zoneWarnings(job.taxZone, jobWords(brandFor(ctx)))],
       });
     },
 
@@ -2522,7 +2523,7 @@ export function createHandler(deps = {}) {
   H.jobCardLink = stripeH.jobCardLink;
   H.jobCharge = stripeH.jobCharge;
   Object.assign(H, createAddressHandlers(d, { jsonResponse, bad }));
-  Object.assign(H, createLaborHandlers(d, { loadEstimate, loadLines, recomputeAndStore, act, markStale, jsonResponse, bad, notFound, sfError, CACHE, tenantSettings, fieldExists, estimateTotals }));
+  Object.assign(H, createLaborHandlers(d, { loadEstimate, loadLines, recomputeAndStore, act, markStale, jsonResponse, bad, notFound, sfError, CACHE, tenantSettings, fieldExists, estimateTotals, brandFor }));
   // The customer's job report + receipt (D-072 amendment 10). Texting goes through the same
   // sender the board uses (lib/sms-send.js) so the text lands on the job's conversation.
   if (!d.sms) d.sms = createSmsSender({ getSecret: d.getSecret, getSupabaseClient: d.getSupabaseClient, sfQuery: d.sfQuery, now: d.now, ...(d.sendSms ? { sendSms: d.sendSms } : {}), ...(d.broadcast ? { broadcast: d.broadcast } : {}) });

@@ -35,6 +35,7 @@
 // Report_Sent_to_Customer__c (Tim's standing call, 2026-10-22).
 
 import { soqlEscapeString } from "../../lib/salesforce.js";
+import { jobWords } from "../../lib/job-noun.js";
 import { EVENTS } from "../../lib/service-activity.js";
 import { buildKey, publicUrlForKey, registerFileMetadata } from "../../lib/file-access.js";
 import { PhotoNotReadyError } from "../../lib/photo-report-pdf.js";
@@ -415,7 +416,7 @@ export function createPhotoReportHandlers(d, h) {
     if (needsPhone(via) && url) {
       if (!d.sms) detail.push("Texting is not wired on this Lambda.");
       else {
-        const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: who.phone, body: buildPhotoReportText({ brandName: brand.companyName, url }), sentBy: { id: ctx.userId ?? null, name: senderName } });
+        const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: who.phone, body: buildPhotoReportText({ brandName: brand.companyName, url }), sentBy: { id: ctx.userId ?? null, name: senderName }, words: jobWords(brand) });
         if (r.ok) {
           textedTo = r.to ?? who.phone;
           delivery = delivery === "email" ? "both" : "sms";
@@ -498,7 +499,7 @@ export function createPhotoReportHandlers(d, h) {
       const { tenantId, cors } = ctx;
       const job = await loadJob(params[0], tenantId);
       if (!job) return notFound(cors);
-      const norm = normalizePhotoReport(body, { jobId: job.Id });
+      const norm = normalizePhotoReport(body, { jobId: job.Id, words: jobWords(h.brandFor(ctx)) });
       if (!norm.ok) return bad(cors, "PHOTO_REPORT_INVALID", norm.error);
       const row = await readRow(job.Id, tenantId);
       if (body?.baseUpdatedAt && row && row.updated_at !== body.baseUpdatedAt) {
@@ -510,7 +511,7 @@ export function createPhotoReportHandlers(d, h) {
       const index = await photoIndex(job, tenantId);
       const keys = reportPhotoKeys(value);
       const strangers = keys.filter((k) => !index.byKey.has(k));
-      if (strangers.length) return bad(cors, "PHOTO_NOT_ON_JOB", `${strangers.length} photo(s) are not on this job.`, { keys: strangers });
+      if (strangers.length) return bad(cors, "PHOTO_NOT_ON_JOB", `${strangers.length} photo(s) are not on this ${jobWords(h.brandFor(ctx)).lower}.`, { keys: strangers });
       const odd = keys.filter((k) => !isEmbeddable(k));
       if (odd.length) return bad(cors, "PHOTO_NOT_EMBEDDABLE", `${odd.length} photo(s) are not JPEG or PNG — the PDF can only carry JPEG and PNG photos.`, { keys: odd });
       const fresh = await writeRow(row, { cover: value.cover, sections: value.sections, receipt: value.receipt }, { jobId: job.Id, tenantId, profileId: ctx.profileId });

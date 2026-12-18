@@ -39,6 +39,7 @@ import {
   soqlEscapeString,
 } from "../../lib/salesforce.js";
 import { getSupabaseClient as realGetSupabaseClient } from "../../lib/supabase.js";
+import { jobWords } from "../../lib/job-noun.js";
 import { corsHeaders, normalizeHeaders, jsonResponse, parseJsonBody, httpMethod } from "../../lib/http.js";
 import { renderEstimateDocument, DEFAULT_BRAND } from "../../lib/estimate-document.js";
 import { billToCustomerLoader, BILL_TO_SELF, payerCustomerIdOf, payerIsHomeowner, payerRecordMissing } from "../../lib/bill-to.js";
@@ -204,6 +205,11 @@ export function createHandler(deps = {}) {
   // The tenant's brand on the hosted pages (2026-09-24, lib/brand.js): logo by URL, the
   // identity lines, the terms + Service Club footer. No logo bytes here — the pages are HTML.
   const brands = d.brands ?? createBrandLoader({ getSecret: d.getSecret, env: { ...process.env, ...(deps.brandName ? { SERVICE_BRAND_NAME: deps.brandName } : {}) } });
+  /** " · no work order yet — Create Work Order to schedule it", in the tenant's own word (lib/job-noun.js). */
+  async function noJobYet(tenantId) {
+    const w = jobWords(await brandFor(tenantId));
+    return ` · no ${w.lower} yet — Create ${w.noun} to schedule it`;
+  }
   async function brandFor(tenantId) {
     // Known only once the tenant lookup has answered; stays null if that lookup throws.
     let slug = null;
@@ -396,7 +402,7 @@ export function createHandler(deps = {}) {
         // its old money: prefix so a replay across the deploy never rings twice.
         tenantId: est.Client__c, category: CATEGORIES.CUSTOMER_APPROVAL, kind: "estimate_approved",
         title: `Approved online: ${est.Name ?? "estimate"} · ${est.Customer_Name_at_Creation__c ?? name} — $${Number(totals.total || 0).toFixed(2)}`,
-        body: `Signed by ${name} (v${fields.Approved_Version__c})${est.Service_Job__c ? "" : " · no job yet — Create Job to schedule it"}`,
+        body: `Signed by ${name} (v${fields.Approved_Version__c})${est.Service_Job__c ? "" : await noJobYet(est.Client__c)}`,
         url: `/service/estimates/${est.Id}`, recordType: "estimate", recordSfId: est.Id, dedupeKey: `money:approved:${est.Id}:${fields.Approved_Version__c}`,
       });
       let payment = null;

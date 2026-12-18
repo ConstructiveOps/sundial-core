@@ -20,6 +20,7 @@
 // EMAIL_ATTACH_MAX_BYTES, linked otherwise — a report with ten phone photos is big).
 
 import { soqlEscapeString } from "../../lib/salesforce.js";
+import { DEFAULT_JOB_WORDS, jobWords } from "../../lib/job-noun.js";
 import { EVENTS } from "../../lib/service-activity.js";
 import { buildKey, publicUrlForKey, registerFileMetadata } from "../../lib/file-access.js";
 import { buildJobReportModel, normalizeReportSections, renderJobReportDocument, reportPhotoChoices } from "../../lib/job-report-document.js";
@@ -65,10 +66,10 @@ export function publicReportUrl(token, baseUrl) {
 /** SUNDIAL/{jobId}/job-report-{n}.pdf — one file per send, all kept in the job's Files. */
 export const reportPdfKey = (jobId, n) => buildKey(jobId, `job-report-${n}.pdf`);
 
-export function buildReportEmail({ job, brandName, url, paid, pdfAttached, pdfUrl, message }) {
+export function buildReportEmail({ job, brandName, url, paid, pdfAttached, pdfUrl, message, words = DEFAULT_JOB_WORDS }) {
   const who = brandName ? ` from ${brandName}` : "";
   const name = job?.Customer_Name_at_Creation__c;
-  const subject = `${paid ? "Receipt and job report" : "Job report"} for ${job?.Name || "your service"}${who}`;
+  const subject = `${paid ? `Receipt and ${words.lower} report` : `${words.sentence} report`} for ${job?.Name || "your service"}${who}`;
   const lines = [
     `Hello${name ? ` ${name}` : ""},`,
     "",
@@ -88,9 +89,9 @@ export function buildReportEmail({ job, brandName, url, paid, pdfAttached, pdfUr
   return { subject, text: lines.join("\n"), html };
 }
 
-export function buildReportText({ job, brandName, url, paid }) {
+export function buildReportText({ job, brandName, url, paid, words = DEFAULT_JOB_WORDS }) {
   const who = brandName ? ` from ${brandName}` : "";
-  return `${paid ? "Your receipt and job report" : "Your job report"}${who} for ${job?.Name || "your service"}: ${url}`.slice(0, MAX_TEXT_CHARS);
+  return `${paid ? `Your receipt and ${words.lower} report` : `Your ${words.lower} report`}${who} for ${job?.Name || "your service"}: ${url}`.slice(0, MAX_TEXT_CHARS);
 }
 
 /**
@@ -226,13 +227,13 @@ export function createReportHandlers(d, h) {
       const { tenantId, cors } = ctx;
       const job = await loadJob(params[0], tenantId);
       if (!job) return notFound(cors);
-      const norm = normalizeReportSections(body);
+      const norm = normalizeReportSections(body, { words: jobWords(h.brandFor(ctx)) });
       if (!norm.ok) return bad(cors, "REPORT_INVALID", norm.error);
       // Every photo must be one of the job's own (the key check in normalize is shape-only).
       const files = await d.listFiles(job.Id).catch(() => []);
       const known = new Set(reportPhotoChoices(files, job.Id).map((p) => p.key));
       const strangers = norm.value.sections.filter((s) => s.photoKey && !known.has(s.photoKey));
-      if (strangers.length) return bad(cors, "PHOTO_NOT_ON_JOB", `${strangers.length} photo(s) are not on this job.`, { keys: strangers.map((s) => s.photoKey) });
+      if (strangers.length) return bad(cors, "PHOTO_NOT_ON_JOB", `${strangers.length} photo(s) are not on this ${jobWords(h.brandFor(ctx)).lower}.`, { keys: strangers.map((s) => s.photoKey) });
       const now = d.now().toISOString();
       const fields = { Report_Sections__c: JSON.stringify(norm.value), Report_Updated_At__c: now };
       try {
@@ -357,7 +358,7 @@ export function createReportHandlers(d, h) {
           if (!email) detail.push("The customer has no email address on file.");
           else {
             const attach = !!pdfBytes && pdfBytes.byteLength <= EMAIL_ATTACH_MAX_BYTES;
-            const msg = buildReportEmail({ job, brandName: brand.companyName, url, paid, pdfAttached: attach, pdfUrl: pdfBytes ? pdfUrl : null, message: strOrNull(body?.message) });
+            const msg = buildReportEmail({ job, brandName: brand.companyName, url, paid, pdfAttached: attach, pdfUrl: pdfBytes ? pdfUrl : null, message: strOrNull(body?.message), words: jobWords(brand) });
             const attachments = attach ? [{ fileName: `${job.Name || "job"}-report.pdf`, contentType: "application/pdf", content: pdfBytes }] : [];
             const sent = await d.sendEmail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, attachments });
             if (sent.ok) {
@@ -370,7 +371,7 @@ export function createReportHandlers(d, h) {
       if ((via === "SMS" || via === "Both") && url) {
         if (!d.sms) detail.push("Texting is not wired on this Lambda.");
         else {
-          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: strOrNull(body?.toPhone), body: buildReportText({ job, brandName: brand.companyName, url, paid }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null } });
+          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: strOrNull(body?.toPhone), body: buildReportText({ job, brandName: brand.companyName, url, paid, words: jobWords(brand) }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null }, words: jobWords(brand) });
           if (r.ok) {
             textedTo = r.to ?? null;
             if (delivery !== "email") delivery = "sms";

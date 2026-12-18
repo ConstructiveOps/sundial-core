@@ -1,5 +1,25 @@
 # Sundial — Progress Log
 
+## 2026-12-18 — "Service Job" is "Work Order" for Harmon; inverter budget labels (D-096, D-078 amendment 1)
+
+**Asked (Tim).** Harmon calls a service job a "Work Order". Display text only — no API name, table, column, route, JSON key or Acumatica mapping changes. And on the Budget tab (Customer + Solar): "Microinverter/String Inverter Unit Cost" with help text, "Microinverter/String Inverter Qty"; defaults and math unchanged.
+
+**Salesforce (org-wide, Tim's call: conops-demo and Constructive Ops see it too).** `salesforce/work-order-labels-2026-12-18/`, retrieved live and edited in place: the object's label / plural ("Work Order(s)"), its Name field ("Work Order Number"), the four lookups labelled "Service Job", eight related-list labels, and the two inverter fields on both objects. No list views, tab, screen flow or email template mentioned a service job. The first validation ran the org's local tests and two unrelated Apex tests failed (TASKS); NoTestRun is refused in production; validated with RunSpecifiedTests FileStorageAuditTest (`0Af7y0000038oHFCAY`, 17/17, 1/1) and quick-deployed (`0Af7y0000038oIrCAI`). Describe confirms every label; the help text is on both Unit Cost fields; Solar defaults still 109.93 / 0, Customer has none.
+
+**Backend — per tenant (D-096).** `lib/job-noun.js` + `jobNoun` in `sundial/brand` ("Job" when blank; Harmon "Work Order", set 2026-12-18, no other key touched):
+- Documents: the job report's title / label / meta row, the photo report's and the invoice's "Job" row.
+- Customer messages: the job-report email subject + text, the appointment email's and the "on my way" text's "(Job SVC-…)".
+- Notifications: money received / failed, the approved-online note, the overrun reminder, inbound texts, `jobLabel`'s fallback.
+- Error messages the portal shows (no estimate, already invoiced, no tax zone, billed or closed, photo / key not on this job, no mobile number, …) and the send box's "On the job" phone option.
+- Reports: type / catalog / run-column labels, CSV and scheduled-email headers say the tenant's word (`relabelServiceJob` at the reports Lambda's edge; the generated catalog is unchanged). Dashboards: `service.*` widgets only (`relabelServiceWidget`); solar titles untouched. The report assistant got one line that "work order" and "service job" are the same record.
+- Left alone (Tim): the sf-update tax-zone refusal, the "Job Report" Files category, solar "job" text, every API name.
+
+**D-078 amendment 1.** Harmon now reads `sundial/brand` on the paths that print the word (cached five minutes per Lambda); the D-078 board test asserts at most one read per handler and that the primary tenant's NAME still never comes from the secret.
+
+**Tests.** 2,362 / 2,364 — the two known `scripts/demo-seed/growth.test.js` failures (a local, git-ignored `migration/demo/plan.json`). New `lib/job-noun.test.js`.
+
+**Deployed.** sundial-service-estimate, sundial-service-board, sundial-service-public, sundial-notify, sundial-sms, sundial-reports.
+
 ## 2026-12-17 — Paige's Dec 15 answers: partner work orders never ring; estimate follow-ups and a send message (D-074 am. 6, D-072 am. 23)
 
 **Asked (Tim, from Paige King, 2026-12-15).** The intake bell covers new requests from the intake questions or the website; Beth, Ellen and Yvonne get it; internal and partner work orders (APS) never ring it. On the Service Estimates board, "First Follow-Up" and "Second Follow-Up" after Sent, and a message on send / resend. Tim's answers (2026-12-17): Manufacturer silent too; "New Service customers" skips partner jobs too; Hand to Sales not this round; "Internal" added to `Intake_Channel__c` in Setup; the two reminder fields relabeled "First / Second Follow-Up Sent At".

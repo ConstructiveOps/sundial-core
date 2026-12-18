@@ -35,6 +35,7 @@
 // and the PDF pipe are the same code paths the estimate uses.
 
 import { soqlEscapeString } from "../../lib/salesforce.js";
+import { DEFAULT_JOB_WORDS, jobWords } from "../../lib/job-noun.js";
 import { buildInvoiceModel, renderEstimateDocument } from "../../lib/estimate-document.js";
 import { buildKey, publicUrlForKey, registerFileMetadata, findFileMetadataByKey } from "../../lib/file-access.js";
 import { EVENTS, listActivity } from "../../lib/service-activity.js";
@@ -558,12 +559,12 @@ export function createInvoiceHandlers(d, h) {
   }
 
   /** Why the job cannot be invoiced right now, or null. */
-  function issueBlocker(job, invoices) {
+  function issueBlocker(job, invoices, w = DEFAULT_JOB_WORDS) {
     const live = invoices.find((i) => i.Status__c !== "Void");
     if (live) return { code: "INVOICE_EXISTS", message: `${live.Name} is already issued. Void it to reissue.`, invoiceId: live.Id };
-    if (!job.Estimate__c) return { code: "NO_ESTIMATE", message: "This job has no estimate to invoice from." };
+    if (!job.Estimate__c) return { code: "NO_ESTIMATE", message: `This ${w.lower} has no estimate to invoice from.` };
     // D-083: a wrong guess is a wrong remittance — the office picks the zone on the job page.
-    if (!job.Tax_Zone_Code__c) return { code: "TAX_ZONE_REQUIRED", field: "Tax_Zone_Code__c", message: "This job has no tax zone. Pick the zone on the job before invoicing — Sundial never guesses one." };
+    if (!job.Tax_Zone_Code__c) return { code: "TAX_ZONE_REQUIRED", field: "Tax_Zone_Code__c", message: `This ${w.lower} has no tax zone. Pick the zone on the ${w.lower} before invoicing — Sundial never guesses one.` };
     return null;
   }
 
@@ -575,7 +576,7 @@ export function createInvoiceHandlers(d, h) {
       const invoices = await loadJobInvoices(job.Id, tenantId);
       const inv = currentOf(invoices);
       const payments = await loadJobPayments(job.Id, tenantId);
-      const blocker = issueBlocker(job, invoices);
+      const blocker = issueBlocker(job, invoices, jobWords(h.brandFor(ctx)));
       const unattached = unattachedView(payments);
       return jsonResponse(200, cors, {
         sendDefaults: await invoiceSendDefaults(inv, job, tenantId),
@@ -646,7 +647,7 @@ export function createInvoiceHandlers(d, h) {
           snapshot = { key, url: publicUrlForKey(key), fileName: key.split("/").pop() };
         } catch (e) {
           console.error("invoice snapshot failed:", e?.message || e);
-          return jsonResponse(502, cors, { error: "snapshot_failed", code: "INVOICE_SNAPSHOT_FAILED", message: "The copy of the invoice could not be saved to the job's Files, so the estimate stays locked. Try again." });
+          return jsonResponse(502, cors, { error: "snapshot_failed", code: "INVOICE_SNAPSHOT_FAILED", message: `The copy of the invoice could not be saved to the ${jobWords(h.brandFor(ctx)).lower}'s Files, so the estimate stays locked. Try again.` });
         }
       }
       const status = estimateStatusAfterVoid(est);
@@ -808,10 +809,10 @@ export function createInvoiceHandlers(d, h) {
       const job = await loadJob(params[0], tenantId);
       if (!job) return notFound(cors);
       const invoices = await loadJobInvoices(job.Id, tenantId);
-      const blocker = issueBlocker(job, invoices);
+      const blocker = issueBlocker(job, invoices, jobWords(h.brandFor(ctx)));
       if (blocker) return jsonResponse(blocker.code === "INVOICE_EXISTS" ? 409 : 400, cors, { error: "cannot_issue", ...blocker });
       const est = await h.loadEstimate(job.Estimate__c, tenantId);
-      if (!est) return bad(cors, "NO_ESTIMATE", "The job's estimate could not be loaded.");
+      if (!est) return bad(cors, "NO_ESTIMATE", `The ${jobWords(h.brandFor(ctx)).lower}'s estimate could not be loaded.`);
       const lines = (await h.loadLines(est.Id, tenantId)).filter((l) => l.Stage__c !== "Removed");
       if (!lines.length) return bad(cors, "NO_LINES", "The estimate has no lines to invoice.");
       const now = d.now();
@@ -907,7 +908,7 @@ export function createInvoiceHandlers(d, h) {
       // paying on the hosted page. A caller still sending the old flag gets the invoice
       // issued, nothing charged, and is told so in `charge` + a warning.
       const charge = body?.chargeCard === true
-        ? { ok: false, code: "NOT_AT_ISSUE", message: "Issuing an invoice never charges the card on file — use Charge card on the job page when the customer has agreed." }
+        ? { ok: false, code: "NOT_AT_ISSUE", message: `Issuing an invoice never charges the card on file — use Charge card on the ${jobWords(h.brandFor(ctx)).lower} page when the customer has agreed.` }
         : null;
       return jsonResponse(201, cors, {
         success: true,
@@ -1058,7 +1059,7 @@ export function createInvoiceHandlers(d, h) {
       if (needsPhone(via)) {
         if (!d.sms) detail.push("Texting is not wired on this Lambda.");
         else {
-          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: who.phone, body: buildInvoiceText({ invoice: inv, brandName, balance, payUrl }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null } });
+          const r = await d.sms.sendText({ tenantId, tenantSlug: ctx.tenantSlug, job, to: who.phone, body: buildInvoiceText({ invoice: inv, brandName, balance, payUrl }), sentBy: { id: ctx.userId ?? null, name: ctx.actor?.name ?? null }, words: jobWords(h.brandFor(ctx)) });
           if (r.ok) {
             textedTo = r.to ?? who.phone;
             delivery = delivery === "email" ? "both" : "sms";

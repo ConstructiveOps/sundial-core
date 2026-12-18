@@ -4,6 +4,15 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-18 — "Service Job" is "Work Order" for Harmon; inverter budget labels (D-096, D-078 am. 1)
+
+- [x] Salesforce `work-order-labels-2026-12-18` (17 label-only components): validated (job `0Af7y0000038oHFCAY`, RunSpecifiedTests FileStorageAuditTest), quick-deployed (`0Af7y0000038oIrCAI`), describe confirmed — 2026-12-18
+- [x] `jobNoun` in `sundial/brand` (`lib/job-noun.js`): documents, customer email / SMS, notifications, error messages, report and dashboard labels; Harmon's set to "Work Order" — 2026-12-18
+- [x] Field workbooks: inverter labels + help text; report catalog regenerated (JSON only, the SQL seed is unchanged); copied to harmon-crm — 2026-12-18
+- [ ] harmon-crm: its own session renames the portal's labels (out of scope here); then regenerate its field configs from the copied workbooks
+- [ ] **Roofing picklist "Service Job"** (the roofing-revamp package's `Sundial_Roofing__c` source value, not live): revisit the label when roofing goes live — Tim, 2026-12-18
+- [!] **Apex tests failing in production:** `OrphanedContentCleanerTest.verifyFindListAndDeleteStable` and `TestContentVersionTrigger.testTrigger` — "System.QueryException: List has no rows for assignment to SObject". They block any validation that runs the org's local tests (and NoTestRun is refused in production). Until fixed, production deploys use `--test-level RunSpecifiedTests --tests FileStorageAuditTest` (CLAUDE.md). Noted 2026-12-18, not fixed
+
 ## 2026-12-17 — Homeowner Wi-Fi for battery installs (D-095)
 
 - [x] Salesforce package `wifi-fields-2026-12-17` (8 fields, rule, permission set) — 2026-12-17

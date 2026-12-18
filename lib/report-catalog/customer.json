@@ -3583,12 +3583,12 @@
     {
       "column": "microinverter_unit_cost",
       "sfField": "Microinverter_Unit_Cost__c",
-      "label": "Microinverter Unit Cost",
+      "label": "Microinverter/String Inverter Unit Cost",
       "section": "Budget Inputs",
       "type": "number",
       "format": "currency",
       "pgType": "numeric",
-      "description": "Unit cost per microinverter (Enphase).",
+      "description": "Default is $109.93 for microinverters, change to $1,837.00 for Tesla 7.6 String Inverter",
       "gate": null,
       "reportable": true,
       "longText": false
@@ -3596,7 +3596,7 @@
     {
       "column": "microinverter_qty",
       "sfField": "Microinverter_Qty__c",
-      "label": "Microinverter Qty",
+      "label": "Microinverter/String Inverter Qty",
       "section": "Budget Inputs",
       "type": "number",
       "format": null,

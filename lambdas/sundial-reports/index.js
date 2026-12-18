@@ -53,7 +53,7 @@ import { CATALOG } from "../../lib/report-catalog/index.js";
 import { reportType, aliasesOf, describeTypes, fieldsOf } from "../../lib/report-types.js";
 import { normalizeDefinition, OPERATORS, valuesLookupAllowed } from "../../lib/report-def.js";
 import { labelGroups } from "../../lib/report-groups.js";
-import { startExport, exportStatus, runExport } from "./csv.js";
+import { startExport, exportStatus, runExport, tenantJobWords, relabelLabels } from "./csv.js";
 import { listReports, createReport, getReport, updateReport, deleteReport, loadVisible } from "./saved.js";
 import { isUuid } from "../../lib/saved-reports.js";
 import { CATALOG_GATES, heldGates } from "./gates.js";
@@ -189,7 +189,7 @@ function parseBody(event) {
 const badBody = (cors, code) => jsonResponse(400, cors, { error: "invalid_report", code, field: "", message: "Send the report definition as a JSON body." });
 
 /** Run a definition for this caller (POST /reports/run, GET /reports/{id}/run). */
-async function runDefinition({ def, tenantId, access, cors, extra = {} }) {
+async function runDefinition({ def, tenantId, access, cors, extra = {}, words = undefined }) {
   const n = normalizeDefinition(def, { heldGates: heldGates(access) });
   if (!n.ok) return jsonResponse(n.status, cors, n.body);
 
@@ -219,7 +219,8 @@ async function runDefinition({ def, tenantId, access, cors, extra = {} }) {
   const res = jsonResponse(200, cors, {
     ...extra,
     type: def.type,
-    columns: n.output,
+    // Column labels in the caller's word for a service job (2026-12-18, lib/job-noun.js).
+    columns: relabelLabels(n.output, words),
     rows: data?.rows ?? [],
     // Ungrouped only (D-089 am. 1): per row, { <alias>: { sfId, name } | null } for every record
     // alias — GET /reports/types says which page each opens (recordPath / linkVia).
@@ -415,18 +416,18 @@ export const handler = async (event, context) => {
   try {
     switch (route.name) {
       case "types":
-        return jsonResponse(200, cors, { types: describeTypes() });
+        return jsonResponse(200, cors, { types: relabelLabels(describeTypes(), await tenantJobWords(identity?.tenantSlug)) });
       case "catalog": {
         const typeKey = event?.queryStringParameters?.type;
         // Picklist values from the live describe (D-089 am. 2); the generated ones as the fallback.
         const cat = reportType(typeKey) ? catalogFor(typeKey, held, await liveCatalogForType(typeKey)) : null;
         if (!cat) return jsonResponse(400, cors, { error: "invalid_report", code: "UNKNOWN_TYPE", field: "type", message: "type: name a report type (GET /reports/types)." });
-        return jsonResponse(200, cors, cat);
+        return jsonResponse(200, cors, relabelLabels(cat, await tenantJobWords(identity?.tenantSlug)));
       }
       case "values":
         return await valuesFor({ qs: event?.queryStringParameters, tenantId, held, cors });
       case "run":
-        return await runDefinition({ def: body, tenantId, access, cors });
+        return await runDefinition({ def: body, tenantId, access, cors, words: await tenantJobWords(identity?.tenantSlug) });
       case "csv":
         return await startExport({ def: body, tenantId, tenantSlug: identity?.tenantSlug, profileId, heldGates: held, cors });
       case "csvStatus":
@@ -446,7 +447,7 @@ export const handler = async (event, context) => {
         if (error) throw new Error(error.message);
         if (!row) return jsonResponse(404, cors, { error: "not_found", code: DENY.RECORD_NOT_FOUND });
         if (route.name === "savedRun") {
-          return await runDefinition({ def: row.definition, tenantId, access, cors, extra: { report: { id: row.id, name: row.name } } });
+          return await runDefinition({ def: row.definition, tenantId, access, cors, extra: { report: { id: row.id, name: row.name } }, words: await tenantJobWords(identity?.tenantSlug) });
         }
         return await startExport({ def: row.definition, reportId: row.id, tenantId, tenantSlug: identity?.tenantSlug, profileId, heldGates: held, cors });
       }

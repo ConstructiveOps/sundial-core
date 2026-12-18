@@ -49,6 +49,8 @@
 // Value-safety: never logs an endpoint, a key, or a notification body.
 
 import { resolveIdentity as realResolveIdentity } from "../../lib/identity.js";
+import { createTenantSettings } from "../../lib/tenant-settings.js";
+import { DEFAULT_JOB_WORDS } from "../../lib/job-noun.js";
 import { sfQuery as realSfQuery, sfUpdateRecord as realSfUpdateRecord, soqlEscapeString } from "../../lib/salesforce.js";
 import { EVENTS, recordActivity } from "../../lib/service-activity.js";
 import { localDay, nextJobStatus } from "../../lib/job-status.js";
@@ -164,6 +166,16 @@ export function createHandler(deps = {}) {
   };
   const timeZone = d.env.SERVICE_TIMEZONE || "America/Phoenix";
   const notifier = deps.notifier ?? createNotifier({ getSupabaseClient: d.getSupabaseClient, getSecret: d.getSecret, broadcast: d.broadcast, sendPush: d.sendPush, now: d.now, env: d.env });
+  // What each tenant calls a service job (2026-12-18, lib/job-noun.js): the overrun reminder's
+  // fallback place name. Through the brand loader's cache; "Job" on any failure.
+  const tenantSettings = d.tenantSettings ?? createTenantSettings({ getSecret: d.getSecret, env: d.env });
+  const jobWordsFor = async (slug) => {
+    try {
+      return await tenantSettings.jobWordsFor(slug);
+    } catch {
+      return DEFAULT_JOB_WORDS;
+    }
+  };
   const stageChange = createStageHandler({ getSupabaseClient: d.getSupabaseClient, getSecret: d.getSecret, env: d.env, notifier });
 
   const H = {
@@ -408,7 +420,7 @@ export function createHandler(deps = {}) {
     for (const c of overrun || []) {
       if (!stillOnClock(c)) continue; // clocked out (paused) — they already left
       const job = c.Sundial_Service_Job__r;
-      const where = [job?.Customer_Name_at_Creation__c, job?.Address_at_Creation__c].filter(Boolean).join(", ") || "the job";
+      const where = [job?.Customer_Name_at_Creation__c, job?.Address_at_Creation__c].filter(Boolean).join(", ") || `the ${(await jobWordsFor(c.Client__r?.Name)).lower}`;
       const overrunMin = Math.floor((now.getTime() - Date.parse(c.Scheduled_End__c)) / 60000);
       const r = await notifier.toUsers({
         tenantId: c.Client__c,

@@ -18,7 +18,7 @@
 
 **Tests.** 2,362 / 2,364 — the two known `scripts/demo-seed/growth.test.js` failures (a local, git-ignored `migration/demo/plan.json`). New `lib/job-noun.test.js`.
 
-**Deployed.** sundial-service-estimate, sundial-service-board, sundial-service-public, sundial-notify, sundial-sms, sundial-reports.
+**Deployed (2026-12-18).** sundial-service-estimate, sundial-service-board, sundial-service-public, sundial-notify, sundial-sms, sundial-reports; and, because they bundle the changed `lib/` files (esbuild inputs checked), sundial-comment-notify, sundial-sf-update, sundial-auth-proxy, sundial-user-admin.
 
 ## 2026-12-17 — Paige's Dec 15 answers: partner work orders never ring; estimate follow-ups and a send message (D-074 am. 6, D-072 am. 23)
 

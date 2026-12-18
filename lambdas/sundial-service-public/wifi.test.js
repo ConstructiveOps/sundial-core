@@ -238,6 +238,8 @@ test("D-095 am. 1: replies go to the tenant's wifiReplyTo list, the email signs 
   assert.equal(sanitizeBrand({ wifiReplyTo: "a@x.com; b@x.com, nope" }).wifiReplyTo, "a@x.com, b@x.com");
   assert.equal(sanitizeBrand({ wifiReplyTo: "nope" }).wifiReplyTo, undefined);
   assert.equal(sanitizeBrand({ solarCompanyName: " Acme Solar " }).solarCompanyName, "Acme Solar");
+  assert.equal(sanitizeBrand({ solarLogoUrl: "https://x.com/solar.png" }).solarLogoUrl, "https://x.com/solar.png");
+  assert.equal(sanitizeBrand({ solarLogoUrl: "http://x.com/solar.png" }).solarLogoUrl, undefined);
   assert.deepEqual(wifiReplyTo({ wifiReplyTo: "a@x.com, b@x.com", email: "office@x.com" }), ["a@x.com", "b@x.com"]);
   assert.equal(wifiReplyTo({ email: "office@x.com" }), "office@x.com");
   assert.equal(wifiReplyTo({}), undefined);

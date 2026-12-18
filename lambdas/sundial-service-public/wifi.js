@@ -108,7 +108,7 @@ export function createWifiHandlers(d, h) {
     return json(200, cors, {
       firstName: (c.First_Name__c ?? "").trim() || null,
       companyName: brand?.solarCompanyName || brand?.companyName || null,
-      logoUrl: brand?.logoUrl || null,
+      logoUrl: brand?.solarLogoUrl || brand?.logoUrl || null,
       phone: brand?.phone || null,
       accentColor: brand?.accentColor || null,
       submitted: !!c[CF.submittedAt],

@@ -223,5 +223,25 @@ test("lib: validation, switch, test names, battery types, the link and the email
   const e = buildWifiEmail({ firstName: "<b>", companyName: "Acme & Co", url: "https://sundialcrm.com/wifi#t", expiresAt: new Date("2027-01-16T16:00:00Z") });
   assert.ok(e.html.includes("Hi &lt;b&gt;,") && e.html.includes("Acme &amp; Co"));
   assert.ok(e.text.includes("January 16, 2027"));
-  assert.ok(!/[—–]/.test(e.text), "no dashes in the customer's email");
+  assert.ok(!e.text.includes("\u2014"), "no em dash in the customer's email");
+  assert.equal(e.subject, "Action Required \u2013 Wi-Fi Information Needed for Your Battery Installation");
+  assert.ok(e.text.includes("This link is valid until January 16, 2027."));
+  assert.ok(e.html.includes(">Submit My Wi-Fi Information</a>"));
+  assert.ok(e.text.endsWith("Acme & Co"));
+  assert.ok(e.text.includes("If you have any questions, please reply to this email.") && !e.text.includes("call us"));
+});
+
+test("D-095 am. 1: replies go to the tenant's wifiReplyTo list, the email signs with solarCompanyName", async () => {
+  const { wifiReplyTo } = await import("./wifi.js");
+  const { sanitizeBrand, emailList } = await import("../../lib/brand.js");
+  assert.deepEqual(emailList("a@x.com, B@x.com; a@x.com, bad, <c@x.com>"), ["a@x.com", "b@x.com"]);
+  assert.equal(sanitizeBrand({ wifiReplyTo: "a@x.com; b@x.com, nope" }).wifiReplyTo, "a@x.com, b@x.com");
+  assert.equal(sanitizeBrand({ wifiReplyTo: "nope" }).wifiReplyTo, undefined);
+  assert.equal(sanitizeBrand({ solarCompanyName: " Acme Solar " }).solarCompanyName, "Acme Solar");
+  assert.deepEqual(wifiReplyTo({ wifiReplyTo: "a@x.com, b@x.com", email: "office@x.com" }), ["a@x.com", "b@x.com"]);
+  assert.equal(wifiReplyTo({ email: "office@x.com" }), "office@x.com");
+  assert.equal(wifiReplyTo({}), undefined);
+  const e = buildWifiEmail({ firstName: "Zed", companyName: "Acme Solar", url: "https://sundialcrm.com/wifi#t", expiresAt: new Date("2027-01-16T16:00:00Z"), phone: "(555) 010-0000" });
+  assert.ok(e.text.startsWith("Hi Zed,\n\nThank you for choosing Acme Solar for your battery system!"));
+  assert.ok(e.text.includes("please reply to this email or call us at (555) 010-0000."));
 });

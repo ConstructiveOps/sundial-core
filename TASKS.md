@@ -18,11 +18,14 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Salesforce package `wifi-fields-2026-12-17` (8 fields, rule, permission set) — 2026-12-17
 - [x] Backend: `lib/wifi-form.js`, `sundial-service-public` view / submit / sweep + tests — 2026-12-17
 - [x] `scripts/wire-wifi-form.ps1` — 2026-12-17
-- [ ] Tim: deploy the package; assign `Sundial_WiFi_Fields` to the integration user and himself
-- [ ] Deploy `sundial-service-public`; run `wire-wifi-form.ps1` (Tim's yes for the AWS changes)
+- [x] Tim: deploy the package; assign `Sundial_WiFi_Fields` to the integration user and himself — 2026-12-17
+- [x] Deploy `sundial-service-public`; run `wire-wifi-form.ps1` (Tim's yes for the AWS changes) — 2026-12-17
 - [ ] Cache SQL for the non-secret Wi-Fi columns (Tim pastes), then regenerate the report catalog
-- [ ] End-to-end on a ZZ battery customer + project: email arrives, form saves to both, Audit blocked while blank; archive after
-- [ ] Wording approved by Tim and Harmon → `WIFI_FORM_SEND_MODE=live`
+- [x] End-to-end on a ZZ battery customer + project: email arrives, form saves to both, Audit blocked while blank — 2026-12-17 (ZZ WIFI TEST records kept for Brad's look; archive after)
+- [x] D-095 am. 1: Harmon's own wording; `solarCompanyName` + `wifiReplyTo` brand keys — 2026-12-18
+- [ ] Deploy `sundial-service-public` with am. 1, then a ZZ test send to check the wording and Reply-To
+- [ ] Field manifest for sales roles: `node scripts/generate-field-configs.mjs --apply`, deploy the four reading Lambdas
+- [ ] Tim's yes → `WIFI_FORM_SEND_MODE=live`
 
 ## 2026-12-16 — Reporting R2: office dashboards (D-094, `feat/r2-dashboards`)
 

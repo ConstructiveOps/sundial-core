@@ -22,6 +22,7 @@
 import { soqlEscapeString } from "../../lib/salesforce.js";
 import { isAllowedOrigin } from "../../lib/http.js";
 import { integrationEnabled } from "../../lib/tenant-guard.js";
+import { emailList } from "../../lib/brand.js";
 import {
   CUSTOMER_WIFI_FIELDS as CF, SOLAR_WIFI_FIELDS as SF, TOKEN_RE, BATTERY_PROJECT_TYPES, PRE_AUDIT_STAGE,
   SWEEP_LOOKBACK_DAYS, DEFAULT_FORM_BASE_URL, hashToken, newToken, isExpired, validateSubmission,
@@ -32,6 +33,16 @@ export const CUSTOMER_SF_OBJECT = "Sundial_Customer__c";
 export const SOLAR_SF_OBJECT = "Sundial_Solar__c";
 /** The integration name for lib/tenant-guard.js (SUNDIAL_WIFI_FORM_TENANTS adds other tenants). */
 export const WIFI_INTEGRATION = "wifi_form";
+
+/**
+ * Where a homeowner's reply goes (D-095 am. 1): the tenant's wifiReplyTo list, else its
+ * `email`, else undefined (lib/email.js then uses EMAIL_REPLY_TO).
+ */
+export function wifiReplyTo(brand) {
+  const list = emailList(brand?.wifiReplyTo);
+  if (list.length) return list;
+  return brand?.email || undefined;
+}
 /** The most customers one tick emails (each is two Salesforce calls and one SES send). */
 export const SWEEP_MAX_PER_TICK = 25;
 /** Projects in these stages are not written by the form (they are over). */
@@ -96,7 +107,7 @@ export function createWifiHandlers(d, h) {
     const brand = await h.brandFor(c.Client__c);
     return json(200, cors, {
       firstName: (c.First_Name__c ?? "").trim() || null,
-      companyName: brand?.companyName || null,
+      companyName: brand?.solarCompanyName || brand?.companyName || null,
       logoUrl: brand?.logoUrl || null,
       phone: brand?.phone || null,
       accentColor: brand?.accentColor || null,
@@ -183,7 +194,8 @@ export function createWifiHandlers(d, h) {
       const email = String(cust.Primary_Email__c ?? "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { skip("no_email"); continue; }
       const brand = await h.brandFor(r.Client__c);
-      const companyName = brand?.companyName || "";
+      // D-095 am. 1: the solar side's name when the tenant has one ("Harmon Solar").
+      const companyName = brand?.solarCompanyName || brand?.companyName || "";
       // D-078: never another tenant's name, and never an email that names nobody.
       if (!companyName) { skip("no_company_name"); continue; }
       const token = newToken();
@@ -197,7 +209,7 @@ export function createWifiHandlers(d, h) {
         firstName: cust.First_Name__c, companyName, url: formUrl(token, base), expiresAt,
         phone: brand?.phone, accentColor: brand?.accentColor,
       });
-      const res = await d.sendEmail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, replyTo: brand?.email || undefined });
+      const res = await d.sendEmail({ to: email, subject: msg.subject, html: msg.html, text: msg.text, replyTo: wifiReplyTo(brand) });
       if (res?.ok) {
         sent += 1;
         console.log(JSON.stringify({ wifi: "sent", customer: customerId, project: r.Id, mode }));

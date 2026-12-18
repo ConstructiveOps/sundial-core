@@ -4257,6 +4257,9 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 
 **Consequences.** New route pair and a rule to wire (`scripts/wire-wifi-form.ps1`); `sundial-service-public` now sends email (SES settings + `ses:SendEmail` on its role). The page lives in conops-web (`src/pages/sundial/wifi.astro`).
 
+**Amendment 1 (2026-12-18): the tenant's wording, who signs it, where replies go.** Harmon sent its own wording for the email (subject "Action Required – Wi-Fi Information Needed for Your Battery Installation", a "Submit My Wi-Fi Information" button, a line that the project waits on it); `buildWifiEmail` now carries it as written. Two optional brand keys in `sundial/brand` (lib/brand.js): `solarCompanyName`, the name the email and the form page sign with, `companyName` when blank (Harmon's solar side is "Harmon Solar", its documents stay "Harmon Electric"); and `wifiReplyTo`, a comma-separated list of addresses for the email's Reply-To (sanitised to well-formed addresses, at most 10), the tenant's `email` when blank. Harmon wanted replies with its solar team, not the service inbox. `lib/email.js` takes `replyTo` as one address or a list.
+
+
 ## D-074 amendment 6 (2026-12-17): partner and Internal work orders never ring the Service intake bells; Ellen and Yvonne opt in
 
 **Context.**

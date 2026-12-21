@@ -440,7 +440,9 @@ function fakeSalesforce() {
           // D-075 (2026-09-23): the Service pipeline fields. `fake.noServiceFields` hides them
           // to pin the "org without the package" path.
           ...(flags.noServiceFields ? [] : [
-            { name: "Service_Stage__c", picklistValues: ["New", "Contact Attempt Made", "In Progress", "Waiting on Customer", "Waiting on Other Department", "Estimate Created", "Resolved", "Closed"].map((value) => ({ value, active: true })) },
+            { name: "Service_Stage__c", picklistValues: ["New", "Contact Attempt Made", "In Progress", "Waiting on Customer", "Waiting on Other Department", "Estimate Created", "On Hold", "Resolved", "Closed"].map((value) => ({ value, active: true })) },
+            { name: "Service_Resolution__c", picklistValues: ["Fixed", "No Issue Found", "Referred"].map((value) => ({ value, active: true })) },
+            { name: "Service_Resolved_Date__c", type: "date" },
             { name: "Service_Request_Type__c", picklistValues: ["System Not Producing", "Monitoring Offline", "Roof Leak", "General Question", "Other"].map((value) => ({ value, active: true })) },
             { name: "Lead_Source__c", picklistValues: ["Web", "Referral", "Previous Customer", "Harmon Direct"].map((value) => ({ value, active: true })) },
             { name: "Archived__c", type: "boolean" }, // 2026-10-02: off the lists; a reuse clears it
@@ -4987,4 +4989,125 @@ test("Equipment Rental (2026-12-08): counts with Material, pays $0 tax in a taxa
   assert.deepEqual(rep.body.invoices[0].taxCategories, { LABSERV: 200, RETAIL: 100, SOLAR: 0, WARRANTY: 0, RESALE: 0, NONTAXABLE: 500 });
   assert.equal(rep.body.totals.taxCategories.NONTAXABLE, 500);
   assert.equal(rep.body.invoices[0].tax ?? rep.body.invoices[0].taxAmount, 7.74, "the rental adds nothing to the invoice's tax");
+});
+
+
+// ---------------------------------------------------------------------------
+// 2026-12-18 (Paige's brief): a real new intake puts the customer in New — on all five paths that
+// ring the intake bell — when the stage is blank, Resolved or Closed; never an open working stage.
+// ---------------------------------------------------------------------------
+async function stagedCustomer(fake, name, stage, extra = {}) {
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: name, First_Name__c: name, Last_Name__c: "Z", Primary_Email__c: `${name.toLowerCase()}@x.com`, Customer_Type__c: "Service", Requested_Project_Types__c: "Service", Service_Stage__c: stage, ...extra });
+  return fake.store.Sundial_Customer__c.at(-1);
+}
+
+test("intake stage: Add to Service / New Estimate / New Job with answers → Resolved and Closed become New, Resolution + Resolved Date cleared, the old values on the activity row", async () => {
+  const fake = fakeSalesforce();
+  const h = makeHandler(fake);
+  const res = await stagedCustomer(fake, "Rita", "Resolved", { Service_Resolution__c: "Fixed", Service_Resolved_Date__c: "2026-12-01" });
+  const add = await call(h, "POST", "/service/customers", { customer: { id: res.Id }, intake: { typeOfService: "Repair" } });
+  assert.equal(add.status, 200, JSON.stringify(add.body));
+  assert.equal(add.body.serviceStage, "New", "the response says where the customer is now");
+  assert.equal(res.Service_Stage__c, "New");
+  assert.equal(res.Service_Resolution__c, null);
+  assert.equal(res.Service_Resolved_Date__c, null);
+  const row = fake.activity.find((a) => a.event === "customer_tagged" && a.details.via === "intake");
+  assert.deepEqual([row.details.from, row.details.to, row.details.reopened], ["Resolved", "New", true]);
+  assert.deepEqual(row.details.cleared, { Service_Resolution__c: "Fixed", Service_Resolved_Date__c: "2026-12-01" });
+  assert.ok(fake.stale.some((s) => s.table === "sundial_customer_cache"), "the customer row is flagged stale");
+
+  const closed = await stagedCustomer(fake, "Cole", "Closed");
+  const est = await call(h, "POST", "/service/estimates", { customer: { id: closed.Id }, intake: { description: "Inverter beeping" } });
+  assert.equal(est.status, 201, JSON.stringify(est.body));
+  assert.equal(closed.Service_Stage__c, "New");
+
+  const blank = await stagedCustomer(fake, "Bea", null);
+  const job = await call(h, "POST", "/service/jobs", { customer: { id: blank.Id }, job: {}, intake: { description: "Breaker trips" } });
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  assert.equal(blank.Service_Stage__c, "New");
+  const blankRow = fake.activity.find((a) => a.details?.via === "intake" && a.record_sf_id === blank.Id);
+  assert.equal(blankRow.details.reopened, false);
+  assert.equal(blankRow.details.cleared, undefined, "blank → New clears nothing");
+});
+
+test("intake stage: an open working stage is never moved, by any popup", async () => {
+  const fake = fakeSalesforce();
+  const h = makeHandler(fake);
+  for (const stage of ["New", "Contact Attempt Made", "In Progress", "Waiting on Customer", "Waiting on Other Department", "Estimate Created", "On Hold"]) {
+    const c = await stagedCustomer(fake, `W${stage.replace(/\W/g, "")}`, stage, { Service_Resolution__c: "Fixed" });
+    await call(h, "POST", "/service/customers", { customer: { id: c.Id }, intake: { typeOfService: "Repair" } });
+    await call(h, "POST", "/service/estimates", { customer: { id: c.Id }, intake: { description: "x" } });
+    await call(h, "POST", "/service/jobs", { customer: { id: c.Id }, job: {}, intake: { description: "y" } });
+    assert.equal(c.Service_Stage__c, stage, `${stage} stays`);
+    assert.equal(c.Service_Resolution__c, "Fixed", "nothing else touched");
+  }
+  assert.equal(fake.activity.filter((a) => a.details?.via === "intake").length, 0);
+});
+
+test("intake stage: not an intake → nothing moves (no answers, partner Bill To, Came in by = Internal)", async () => {
+  const fake = fakeSalesforce();
+  const h = makeHandler(fake);
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "APS", Is_Company__c: true, Company_Name__c: "APS" });
+  const apsId = fake.store.Sundial_Customer__c.at(-1).Id;
+  const c = await stagedCustomer(fake, "Nia", "Resolved");
+  await call(h, "POST", "/service/customers", { customer: { id: c.Id } });
+  await call(h, "POST", "/service/estimates", { customer: { id: c.Id } });
+  await call(h, "POST", "/service/jobs", { customer: { id: c.Id }, job: {} });
+  for (const billToType of ["Leasing Partner", "Other", "Manufacturer", "Internal Warranty"]) {
+    const p = await call(h, "POST", "/service/jobs", { customer: { id: c.Id }, job: { billToType, billToCustomerId: apsId }, intake: { description: "Partner work order" } });
+    assert.equal(p.status, 201, JSON.stringify(p.body));
+  }
+  await call(h, "POST", "/service/estimates", { customer: { id: c.Id }, estimate: { billToType: "Leasing Partner", billToCustomerId: apsId }, intake: { description: "Partner estimate" } });
+  await call(h, "POST", "/service/jobs", { customer: { id: c.Id }, job: { intakeChannel: "Internal" }, intake: { description: "Office follow-up" } });
+  assert.equal(c.Service_Stage__c, "Resolved");
+  assert.equal(fake.activity.filter((a) => a.details?.via === "intake").length, 0);
+});
+
+test("intake stage: an org without Service_Stage__c, or a failed stage write, never fails the request", async () => {
+  const fake = fakeSalesforce();
+  const c = await stagedCustomer(fake, "Fay", "Resolved");
+  const real = fake.deps.sfUpdateRecord;
+  fake.deps.sfUpdateRecord = async (obj, id, fields) => {
+    if (obj === "Sundial_Customer__c" && "Service_Stage__c" in fields) throw Object.assign(new Error("FIELD_CUSTOM_VALIDATION_EXCEPTION"), { sfStatus: 400 });
+    return real(obj, id, fields);
+  };
+  const h = makeHandler(fake);
+  const job = await call(h, "POST", "/service/jobs", { customer: { id: c.Id }, job: {}, intake: { description: "Breaker trips" } });
+  assert.equal(job.status, 201, JSON.stringify(job.body));
+  assert.equal(c.Service_Stage__c, "Resolved");
+  assert.ok(fake.notes.some((n) => n.kind === "intake"), "the bell still rings");
+  fake.deps.sfUpdateRecord = real;
+
+  fake.flags.noServiceFields = true;
+  const h2 = makeHandler(fake);
+  const est = await call(h2, "POST", "/service/estimates", { customer: { id: c.Id }, intake: { description: "x" } });
+  assert.equal(est.status, 201, JSON.stringify(est.body));
+  assert.equal(c.Service_Stage__c, "Resolved");
+});
+
+test("intake stage: the website call-me and the online booking reopen a Resolved customer too, and leave a working stage alone", async () => {
+  const fake = fakeSalesforce();
+  fake.stripeSecret = STRIPE_SECRET;
+  fake.clubSecret = CLUB_SECRET;
+  for (const r of PLAN_ROWS(TENANT)) await fake.deps.sfCreateRecord("Sundial_Service_Plan__c", r);
+  fake.stripe = clubStripe(fake, []);
+  const h = makeHandler(fake);
+  const dee = await stagedCustomer(fake, "Dee", "Resolved", { Primary_Phone__c: "602-555-0199", Service_Resolution__c: "Fixed" });
+  let r = await pub(h, "POST", "/public/club/harmon/request", { customer: { firstName: "Dee", lastName: "Z", phone: "(602) 555-0199" }, message: "bill went up" });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(fake.store.Sundial_Customer__c.length, 1, "the same customer was matched");
+  assert.equal(dee.Service_Stage__c, "New");
+  assert.equal(dee.Service_Resolution__c, null);
+  const row = fake.activity.find((a) => a.details?.via === "intake");
+  assert.equal(row.details.intakeVia, "call_me");
+
+  dee.Service_Stage__c = "Closed";
+  r = await pub(h, "POST", "/public/club/harmon/truck-roll", { customer: { firstName: "Dee", lastName: "Z", email: "dee@x.com", phone: "602-555-0199", street: "12 Pine", city: "Tempe", state: "AZ", postalCode: "85281" }, issue: "red light" });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(dee.Service_Stage__c, "New", "a booking rings when checkout starts, so it reopens then too");
+
+  dee.Service_Stage__c = "On Hold";
+  r = await pub(h, "POST", "/public/club/harmon/request", { customer: { firstName: "Dee", lastName: "Z", phone: "(602) 555-0199" }, message: "again" });
+  assert.equal(r.status, 201);
+  assert.equal(dee.Service_Stage__c, "On Hold");
 });

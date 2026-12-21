@@ -36,6 +36,7 @@ import {
 } from "../../lib/salesforce.js";
 import { resolveIdentity } from "../../lib/identity.js";
 import { getSupabaseClient } from "../../lib/supabase.js";
+import { writeThroughCache } from "../../lib/cache-write-through.js";
 import { createNotifier } from "../../lib/notify.js";
 import { alertAssigned, alertUnassignedCustomer, isServiceCustomer } from "../../lib/service-intake-alerts.js";
 // 2026-10-22: the customer's feed gets the server's own intake / assignment lines (D-084),
@@ -911,6 +912,19 @@ async function handleUpdate({ entry, id, tenantId, fields, describe, cors, objec
 
   // 4b) Service objects: capture the values about to change, for the activity row.
   const before = await readBeforeForActivity(objectKey, entry, recordId, tenantId, Object.keys(clean));
+  // 4b') A job's status that really changes stamps Status_Changed_At__c in the same write
+  //      (2026-12-18): compared with the value read just above, so saving the same status again
+  //      stamps nothing; a failed pre-read (null) stamps nothing rather than guess. The report-date
+  //      move above stamps its own. The stamp stays out of the activity row's diff.
+  let statusStamped = false;
+  const statusKey = objectKey === "job" && !reportDateMove ? keyOf(clean, "Status__c") : null;
+  if (statusKey && !keyOf(clean, "Status_Changed_At__c") && hasField(describe, "Status_Changed_At__c")) {
+    if (!before) console.warn(JSON.stringify({ statusStamp: "skipped", reason: "pre-read failed", recordId }));
+    else if ((before.Status__c ?? null) !== (clean[statusKey] === "" ? null : clean[statusKey] ?? null)) {
+      clean.Status_Changed_At__c = new Date().toISOString();
+      statusStamped = true;
+    }
+  }
   // 4c) A customer edit: what it was, for the intake alerts (2026-10-02), the feed's intake /
   //     assignment lines and the follow-up flag (2026-10-22).
   const customerPre = objectKey === "customer" ? customerBeforeFields(clean) : { needed: false, fields: [] };
@@ -929,20 +943,11 @@ async function handleUpdate({ entry, id, tenantId, fields, describe, cors, objec
   );
   if (!resp.ok) return await sfErrorResponse(resp, cors);
 
-  // 6) Mark the cache row stale (do NOT delete — just flag). Best-effort: a
-  //    cache-flag failure must NEVER fail the write. Tenant-scoped update; a
-  //    missing cache row is a harmless no-op.
-  try {
-    const supabase = await getSupabaseClient();
-    const { error } = await supabase
-      .from(entry.cacheTable)
-      .update({ is_stale: true })
-      .eq("sf_id", recordId)
-      .eq("client_sf_id", tenantId);
-    if (error) console.error("cache stale-flag error (update):", error.message);
-  } catch (e) {
-    console.error("cache stale-flag threw (update):", e?.message || String(e));
-  }
+  // 6) The cache row: the values just written + is_stale still true (2026-12-18,
+  //    lib/cache-write-through.js — job / estimate / servicecall / customer; every other
+  //    object just the flag). Best-effort: a cache failure must NEVER fail the write;
+  //    refused values fall back to the flag alone. Tenant-scoped; a missing row is a no-op.
+  await writeThroughCache({ getSupabaseClient, table: entry.cacheTable, objectKey, recordId, tenantId, fields: clean });
 
   // 6b) The intake alerts, after the write (best-effort; never fails the save).
   if (customerBefore) await customerIntakeAlertsAfterUpdate({ before: customerBefore, clean, recordId, tenantId, identity });
@@ -965,7 +970,9 @@ async function handleUpdate({ entry, id, tenantId, fields, describe, cors, objec
   if (SERVICE_ACTIVITY_KEYS[objectKey]) {
     const refs = activityRefs(objectKey, before, recordId);
     // The report-date status move is its own row (via: report_date), not part of the edit's diff.
-    const diffed = reportDateMove ? Object.fromEntries(Object.entries(clean).filter(([k]) => !["Status__c", "Status_Changed_At__c"].includes(k))) : clean;
+    const diffed = reportDateMove
+      ? Object.fromEntries(Object.entries(clean).filter(([k]) => !["Status__c", "Status_Changed_At__c"].includes(k)))
+      : statusStamped ? Object.fromEntries(Object.entries(clean).filter(([k]) => k !== "Status_Changed_At__c")) : clean;
     if (reportDateMove) {
       await recordActivity(getSupabaseClient, {
         tenantId,

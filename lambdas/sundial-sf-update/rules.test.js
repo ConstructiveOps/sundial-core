@@ -27,6 +27,9 @@ function reset() {
   ctx.job = { Id: JOB, Status__c: "Awaiting Office Review", Estimate__c: "a1E000000000001AAA", Report_Uploaded_to_Partner_Portal__c: null, Report_Sent_to_Customer__c: null, Notes_Reported__c: null };
   ctx.writes = [];
   ctx.inserts = [];
+  ctx.cacheUpdates = [];
+  ctx.cacheRefuses = null; // a function (patch) → error message, or null
+  ctx.cacheThrows = false;
   process.env.ACCESS_MODEL_MODE = "enforce";
 }
 
@@ -46,7 +49,16 @@ mock.module("../../lib/salesforce.js", {
 });
 const supabase = {
   from: (table) => ({
-    update: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
+    update: (patch) => ({
+      eq: (c1, v1) => ({
+        eq: async (c2, v2) => {
+          if (ctx.cacheThrows) throw new Error("supabase down");
+          ctx.cacheUpdates.push({ table, patch, filter: { [c1]: v1, [c2]: v2 } });
+          const msg = ctx.cacheRefuses ? ctx.cacheRefuses(patch) : null;
+          return { error: msg ? { message: msg } : null };
+        },
+      }),
+    }),
     insert: async (row) => (ctx.inserts.push({ table, row }), { error: null }),
   }),
 };
@@ -171,4 +183,66 @@ test("A9: a customer created here with intake answers → one comment", async ()
   assert.equal(comments().length, 1);
   assert.match(comments()[0].body, /What type of work do you need done\? — Repair; Tell us more about your issue\. — Panels dirty$/);
   assert.equal(comments()[0].record_id, "a1PnewRECORD00001");
+});
+
+
+// --- 2026-12-18: the saved values reach the cache at once; a real status change is stamped -----
+test("write-through: a job PATCH writes the saved values + lastmodifieddate into the cache row, is_stale still true, tenant-filtered", async () => {
+  const t0 = Date.now();
+  const res = await patch("job", JOB, { Status__c: "Closed", Priority__c: "High" });
+  assert.equal(res.statusCode, 200, res.body);
+  const u = ctx.cacheUpdates.find((c) => c.table === "sundial_service_job_cache");
+  assert.ok(u, JSON.stringify(ctx.cacheUpdates));
+  assert.deepEqual(u.filter, { sf_id: JOB, client_sf_id: TENANT });
+  assert.equal(u.patch.is_stale, true);
+  assert.equal(u.patch.status, "Closed");
+  assert.equal(u.patch.priority, "High");
+  assert.ok(Date.parse(u.patch.lastmodifieddate) >= t0 - 1000, "the save time");
+  assert.equal(u.patch.status_changed_at, ctx.writes[0].body.Status_Changed_At__c, "the stamp reaches the cache too");
+});
+
+test("write-through: refused values fall back to the stale flag alone; a cache that throws still returns 200", async () => {
+  ctx.cacheRefuses = (p) => (Object.keys(p).length > 1 ? "column does not exist" : null);
+  let res = await patch("job", JOB, { Priority__c: "Low" });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(ctx.cacheUpdates.length, 2);
+  assert.deepEqual(ctx.cacheUpdates[1].patch, { is_stale: true });
+  reset();
+  ctx.cacheThrows = true;
+  res = await patch("job", JOB, { Priority__c: "Low" });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(ctx.writes.length, 1, "Salesforce was written");
+});
+
+test("write-through: a customer PATCH writes Service_Stage__c but never the sales Stage__c (the dealer push trigger)", async () => {
+  const res = await patch("customer", CUST, { Assigned_To__c: PAIGE, Archived__c: true });
+  assert.equal(res.statusCode, 200, res.body);
+  const u = ctx.cacheUpdates.find((c) => c.table === "sundial_customer_cache");
+  assert.equal(u.patch.archived, true);
+  assert.equal(u.patch.assigned_to_sf_id, PAIGE);
+  assert.equal(u.patch.stage, undefined);
+  assert.equal(u.patch.lastmodifieddate, undefined, "customer: values only, no modstamp");
+});
+
+test("Status_Changed_At__c: stamped only when Status__c really changes; same status → no stamp; kept out of the activity diff", async () => {
+  let res = await patch("job", JOB, { Status__c: "Closed" });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.ok(ctx.writes[0].body.Status_Changed_At__c);
+  const row = activity().find((a) => a.details.via === "sf-update");
+  assert.deepEqual(row.details.fields.Status__c, { from: "Awaiting Office Review", to: "Closed" });
+  assert.equal(row.details.fields.Status_Changed_At__c, undefined);
+  reset();
+  res = await patch("job", JOB, { Status__c: "Awaiting Office Review" });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(ctx.writes[0].body.Status_Changed_At__c, undefined, "the same status again: no stamp");
+  reset();
+  res = await patch("job", JOB, { Priority__c: "High" });
+  assert.equal(ctx.writes[0].body.Status_Changed_At__c, undefined, "no status in the PATCH: no stamp");
+});
+
+test("Status_Changed_At__c: the report-date move still stamps once, as before", async () => {
+  const res = await patch("job", JOB, { Notes_Reported__c: "2026-12-18" });
+  assert.equal(res.statusCode, 200, res.body);
+  assert.equal(ctx.writes[0].body.Status__c, "Ready to Bill");
+  assert.ok(ctx.writes[0].body.Status_Changed_At__c);
 });

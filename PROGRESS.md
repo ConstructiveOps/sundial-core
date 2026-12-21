@@ -16,6 +16,8 @@
 
 **Bucket policy narrowed (2026-12-21).** `sfsolproj` went from public `s3:List*` + `s3:Get*` on the bucket and its objects to public `s3:GetObject` on objects only (`PublicReadObjectByLink`). Verified: anonymous listing is refused, a file still opens by its link. Files stay readable by anyone holding the link, as Tim wants; request pictures stay KMS-encrypted.
 
+**Lifecycle rule changed (2026-12-21).** The `sfsolproj` rule `archive-old-files` (prefix `SUNDIAL/`, 365 days) went from `GLACIER` to `GLACIER_IR` (Glacier Instant Retrieval), so files older than a year stay openable by link.
+
 **Not done yet.** Nothing is deployed, the SQL has not been run, and that S3 refuses an anonymous read of these pictures has not been seen live: TASKS step 8 checks it.
 
 ## 2026-12-21 — Dashboards: Executives get the overview first; a fuller Residential dashboard (D-094 am. 1)

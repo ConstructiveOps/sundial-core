@@ -4374,5 +4374,5 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 **Consequences.**
 - Lambda refuses a request over 6 MB, so the two pictures together must stay under about 4.4 MB although each may be 4 MB: the portal shrinks each to about 1.5 MB.
 - `CHANGE_REQUEST_REVIEWERS` lives on two Lambdas (`sundial-notify` enforces, `sundial-auth-proxy` reports).
-- The bucket's 365-day move to Glacier covers `SUNDIAL/`, so a request's pictures stop opening after a year.
+- On 2026-12-21 the `sfsolproj` lifecycle rule `archive-old-files` (prefix `SUNDIAL/`, 365 days) was changed from `GLACIER` to `GLACIER_IR` (Glacier Instant Retrieval), so files older than a year stay openable by link.
 - The bucket policy was narrowed the same day from public `s3:List*` + `s3:Get*` to public `s3:GetObject` on objects only: anonymous listing is refused, a file still opens by its link, which Tim wants. The KMS encryption of request pictures stays: without it, their plain links would open too.

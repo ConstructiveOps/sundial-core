@@ -24,7 +24,7 @@ const ACCESS = {
   actions: ["dealer.read", "aurora.design_request"],
 };
 
-function world(identity) {
+function world(identity, env = {}) {
   const upserts = [];
   // upsertProfile writes through the service-role client; it swallows any error, so a
   // minimal stub is enough and the response never depends on it.
@@ -33,6 +33,7 @@ function world(identity) {
     resolveIdentity: async () => identity,
     getSupabaseClient: async () => supabase,
     getSecret: async () => ({}),
+    env,
   });
   const me = () =>
     handler({
@@ -68,7 +69,7 @@ test("every other access key passes through unchanged, and user / tenant keep th
   const { manifestVersion, ...rest } = body.user.access;
   assert.ok(manifestVersion);
   assert.deepEqual(rest, ACCESS);
-  assert.deepEqual(Object.keys(body), ["user", "tenant"]);
+  assert.deepEqual(Object.keys(body), ["user", "tenant", "changeRequests"]);
   assert.deepEqual(body.tenant, { clientId: "a1W7y000007AszBEAS", slug: "harmon" });
   assert.equal(body.user.email, identity.user.email);
 });
@@ -85,4 +86,18 @@ test("an identity with no access block still answers, without inventing one", as
   const r = await me();
   assert.equal(r.statusCode, 200);
   assert.equal(JSON.parse(r.body).user.access, null);
+});
+
+test("D-098: changeRequests says who may send and who reviews, by the flag and the token's email only", async () => {
+  const env = { CHANGE_REQUEST_REVIEWERS: "tim@constructiveoperations.com" };
+  const ask = async (user, authEmail, e = env) => {
+    const id = identityWith({ ...ACCESS, level: "Admin", scope: "tenant" });
+    return JSON.parse((await world({ ...id, authEmail, user: { ...id.user, ...user } }, e).me()).body).changeRequests;
+  };
+  assert.deepEqual(await ask({ superAdmin: true }, "beth@h.net"), { canCreate: true, canReview: false });
+  assert.deepEqual(await ask({ superAdmin: false, accessLevel: "Admin" }, "beth@h.net"), { canCreate: false, canReview: false });
+  assert.deepEqual(await ask({ superAdmin: false }, "tim@constructiveoperations.com"), { canCreate: false, canReview: true });
+  // The Salesforce email field is not proof of who signed in.
+  assert.deepEqual(await ask({ superAdmin: true, email: "tim@constructiveoperations.com" }, "beth@h.net"), { canCreate: true, canReview: false });
+  assert.deepEqual(await ask({ superAdmin: true }, "tim@constructiveoperations.com", {}), { canCreate: true, canReview: false });
 });

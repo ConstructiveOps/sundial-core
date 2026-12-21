@@ -1,5 +1,23 @@
 # Sundial — Progress Log
 
+## 2026-12-21 — "Request a change": the Harmon pilot's backend (D-098) — on `feature/change-requests`, not deployed
+
+**Asked (Tim).** A Super Admin photographs the page, marks it up, says what they want, and it reaches Constructive Operations. Intake only. The contract is `docs/sundial-template/CHANGE-REQUESTS.md` section 4, so the module ports to the template.
+
+**Built.**
+- `sql/2026-12-21_change_requests.sql`: two tables, service role only.
+- `lib/change-requests.js`: the access rule (`changeRequestRights`), validation, picture decoding by the actual bytes. `lambdas/sundial-notify/requests.js`: the five routes, pictures, emails and bells.
+- `lib/identity.js`: `authEmail`, the verified token's email. `/auth/me`: `changeRequests: { canCreate, canReview }`. `lib/notify.js`: the `requests` office category.
+- `scripts/wire-change-request-routes.ps1`. No IAM step.
+
+**Found on the way.** `sfsolproj` was publicly listable and readable (listing closed the same day, below), so the pictures are KMS-encrypted and served by 15-minute links (Harmon only; the template has a private bucket). `sundial-notify` had no env vars, so it needs the email ones. Lambda's 6 MB request limit means the portal must shrink the pictures. Checking the encryption with a KMS DescribeKey appears to have made AWS create its standard `aws/s3` key in the account (no monthly fee).
+
+**Tests.** 31 new tests: every route, every access rule (an Admin and an Executive who are not Super Admins, a technician, a rep and a dealer are all refused), the SQL on PGlite. Full suite 2,418: 2,415 pass; the 3 failures are the ones already failing on `master`, named in TASKS.
+
+**Bucket policy narrowed (2026-12-21).** `sfsolproj` went from public `s3:List*` + `s3:Get*` on the bucket and its objects to public `s3:GetObject` on objects only (`PublicReadObjectByLink`). Verified: anonymous listing is refused, a file still opens by its link. Files stay readable by anyone holding the link, as Tim wants; request pictures stay KMS-encrypted.
+
+**Not done yet.** Nothing is deployed, the SQL has not been run, and that S3 refuses an anonymous read of these pictures has not been seen live: TASKS step 8 checks it.
+
 ## 2026-12-21 — Dashboards: Executives get the overview first; a fuller Residential dashboard (D-094 am. 1)
 
 - **Who gets which dashboard.** `pickAssignment` is now user → (an Executive's) access level → department → access level (`LEVELS_BEFORE_DEPARTMENT`). On Harmon 9 Executives move to the Executive overview (8 from Residential, plus Beth Butts from Service); Beth Butts keeps Service by a new user override; Admins and Managers are unchanged. conops-demo: its Executive moves from Residential to the overview.

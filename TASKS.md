@@ -4,6 +4,31 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-21 — "Request a change": the Harmon pilot, intake only (D-098)
+
+- [x] Backend on `feature/change-requests`: SQL, `lib/change-requests.js`, `sundial-notify` `requests.js`, `/auth/me` `changeRequests`, the `requests` category, wire script, tests, docs — 2026-12-21
+
+**TIM, in this order:**
+- [ ] 1. Supabase SQL editor: run `sql/2026-12-21_change_requests.sql`. The check at the bottom returns two rows: rls true, policies 0, both `can_read` false
+- [ ] 2. Lambda console → `sundial-notify` → Configuration → Environment variables, add four: `CHANGE_REQUEST_REVIEWERS` = `tim@constructiveoperations.com`, and `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_CONFIG_SET` copied from `sundial-comment-notify`
+- [ ] 3. Lambda console → `sundial-auth-proxy` → add `CHANGE_REQUEST_REVIEWERS` = `tim@constructiveoperations.com` (leave the others as they are)
+- [ ] 4. IAM: nothing to do (checked 2026-12-21: the shared role has `AmazonS3FullAccess` and `AmazonSESFullAccess`)
+- [ ] 5. Merge, then from `C:\Users\TimMurphy\Projects\sundial-core`: `.\deploy.ps1 sundial-notify`, then `.\deploy.ps1 sundial-auth-proxy`
+- [ ] 6. `.\scripts\wire-change-request-routes.ps1`
+- [ ] 7. Run the harmon-crm prompt (notes below)
+- [ ] 8. Send a test request with a picture. In the S3 console open `sfsolproj/SUNDIAL/_requests/…/marked.jpg`, copy its **Object URL** and open it in a private window: it must say AccessDenied. If the picture shows, stop and tell Claude
+
+**Notes for the harmon-crm prompt:**
+- Shrink each picture to about **1.5 MB** or less (JPEG). The server accepts 4 MB each, but Lambda refuses a whole request over 6 MB before our code sees it, so that failure has no error code
+- `imageUrl` / `cleanImageUrl` (and a message's `imageUrl`) are links that last **15 minutes**. Never store or cache them; when a picture fails to load, ask for `GET /requests/{id}` again
+- `/auth/me` has a new top-level key, beside `user` and `tenant`: `"changeRequests": { "canCreate": boolean, "canReview": boolean }`. Button: `canCreate`. Requests page: either. Status control: `canReview`. Treat a missing key as both false
+- Portal page paths the server links to: `/requests/{id}`. A bell row's `url` can be absolute (a reviewer whose login is in another tenant)
+- Settings → Notifications: add the `requests` switch ("Change requests", on by default); show it only when `canCreate` or `canReview`
+
+**Noticed, not part of this work:**
+- [x] **`sfsolproj` could be listed by anyone** — closed 2026-12-21. The bucket policy went from public `s3:List*` + `s3:Get*` to public `s3:GetObject` on objects only (statement `PublicReadObjectByLink`). Verified: anonymous listing is refused, a file still opens by its link. What remains, and Tim wants it: a file is still readable by anyone holding its link, with no sign-in and no expiry (the portal, customer emails and XFiles Pro rely on plain links). Request pictures stay KMS-encrypted, so a plain link does not open them
+- [ ] Three tests fail on `master` and were left alone: `scripts/demo-seed/growth.test.js` "(a) at the old setting the plan is what was applied: migration/demo/plan.json, record for record"; the same file's "(c) --apply --customers 150 on a tenant seeded with 100: every existing key is skipped, exactly the new records are created"; `scripts/hcp-import.test.js` "hcp-import: dry run writes only reports; --apply lands everything on HCP ids; a second --apply is idempotent"
+
 ## 2026-12-21 — Service bug fixes: cache write-through, Status_Changed_At__c, intake → New (D-097, D-074 am. 7)
 
 - [x] `lib/cache-write-through.js` in sundial-sf-update (job, estimate, servicecall, customer; sales Stage__c excluded) — 2026-12-21

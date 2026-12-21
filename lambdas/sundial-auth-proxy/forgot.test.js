@@ -309,7 +309,8 @@ test("D-078: GET /auth/me carries tenant.slug next to tenant.clientId — additi
   assert.deepEqual(body.tenant, { clientId: "a1W7y000007AszBEAS", slug: "harmon" });
   // 2026-10-27: access also carries the bundled manifest version (me.test.js); nothing else moved.
   assert.deepEqual(body.user, { ...identity.user, access: { ...identity.access, manifestVersion: MANIFEST_VERSION } }, "the user block is what it was");
-  assert.deepEqual(Object.keys(body), ["user", "tenant"]);
+  // 2026-12-21: + changeRequests (D-098, me.test.js).
+  assert.deepEqual(Object.keys(body), ["user", "tenant", "changeRequests"]);
   assert.equal(upserts[0].tenant_id, "a1W7y000007AszBEAS", "the profile still stores the tenant RECORD id");
   // Another tenant reads its own slug; a user with no tenant record reads null.
   assert.deepEqual(JSON.parse((await me(make({ ...identity, tenantId: "a1W000000000DEMO01", tenantSlug: "conops-demo" }))).body).tenant, { clientId: "a1W000000000DEMO01", slug: "conops-demo" });

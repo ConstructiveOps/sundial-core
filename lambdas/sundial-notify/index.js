@@ -10,6 +10,8 @@
 //   POST   /notify/test                ring the caller: a bell row + a push to their devices
 //   POST   /webhooks/stage-change      a deal's stage moved (the cache trigger, pg_net) → its
 //                                       dealer + rep (stage.js; shared secret, no JWT)
+//   …      /requests[/{id}[/messages]]  "Request a change" (requests.js, D-098) — its own access
+//                                       rule (Super Admins + reviewers), not notify.self
 //   (EventBridge, every 5 minutes)     the sweep — see below
 //
 // EVERYTHING ELSE that notifies lives where the event happens: the dispatch board
@@ -61,6 +63,7 @@ import { alwaysEnforcedAccess, assertAction } from "../../lib/access-enforce.js"
 import { corsHeaders, normalizeHeaders, jsonResponse, mapIdentityError, parseJsonBody, httpMethod } from "../../lib/http.js";
 import { CATEGORIES, SUBSCRIPTIONS_TABLE, createNotifier, fmtTime, jobLabel, realSendPush } from "../../lib/notify.js";
 import { createStageHandler, isStageWebhook } from "./stage.js";
+import { createRequestsHandler, matchRequestRoute } from "./requests.js";
 import { notifyDefaultsFor } from "../../lib/service-intake-alerts.js";
 
 export const CALL_SF_OBJECT = "Sundial_Service_Call__c";
@@ -177,6 +180,19 @@ export function createHandler(deps = {}) {
     }
   };
   const stageChange = createStageHandler({ getSupabaseClient: d.getSupabaseClient, getSecret: d.getSecret, env: d.env, notifier });
+
+  const changeRequests = createRequestsHandler({
+    getSupabaseClient: d.getSupabaseClient,
+    sfQuery: d.sfQuery,
+    notifier,
+    tenantSettings,
+    now: d.now,
+    env: d.env,
+    // undefined → the real SES / S3 (requests.js defaults)
+    sendEmail: d.sendEmail,
+    putPicture: d.putPicture,
+    signPicture: d.signPicture,
+  });
 
   const H = {
     // --- GET /notify/config -----------------------------------------------------------
@@ -472,7 +488,9 @@ export function createHandler(deps = {}) {
     const headers = normalizeHeaders(event?.headers);
     const cors = corsHeaders(headers["origin"]);
     if (method === "OPTIONS") return { statusCode: 204, headers: cors, body: "" };
-    const route = matchRoute(method, event?.rawPath || event?.path || "");
+    const path = event?.rawPath || event?.path || "";
+    const requestRoute = matchRequestRoute(method, path);
+    const route = requestRoute ?? matchRoute(method, path);
     if (!route) return jsonResponse(404, cors, { error: "not_found", code: "ROUTE_NOT_FOUND" });
 
     let identity;
@@ -486,8 +504,10 @@ export function createHandler(deps = {}) {
     }
     const tenantId = identity?.tenantId;
     if (!tenantId) return jsonResponse(403, cors, { error: "no_tenant", code: "NO_TENANT" });
-    const denied = assertAction(ACTION, alwaysEnforcedAccess(identity));
-    if (denied) return jsonResponse(denied.status, cors, denied.body);
+    if (!requestRoute) {
+      const denied = assertAction(ACTION, alwaysEnforcedAccess(identity));
+      if (denied) return jsonResponse(denied.status, cors, denied.body);
+    }
     const profileId = str(identity?.authUserId);
     if (!profileId) return jsonResponse(403, cors, { error: "no_profile", code: "NO_AUTH_USER" });
 
@@ -498,6 +518,7 @@ export function createHandler(deps = {}) {
       body = parsed.ok ? parsed.data : {};
     }
     try {
+      if (requestRoute) return await changeRequests({ route, identity, body, query: event?.queryStringParameters, cors });
       const ctx = { tenantId, profileId, userId: identity?.user?.id ?? null, userAgent: headers["user-agent"] ?? null, notifyDefaults: notifyDefaultsFor(identity), cors };
       return await H[route.name]({ ctx, params: route.params, body });
     } catch (err) {

@@ -21,6 +21,7 @@ import { getSecret as realGetSecret } from "../../lib/secrets.js";
 import { isPrimaryTenant } from "../../lib/tenant-guard.js";
 import { createTenantSettings } from "../../lib/tenant-settings.js";
 import { MANIFEST_VERSION } from "../../lib/field-manifest/index.js";
+import { changeRequestRights } from "../../lib/change-requests.js";
 
 // --- CORS ------------------------------------------------------------------
 
@@ -365,6 +366,7 @@ export function createHandler(deps = {}) {
     mintAndSend: realMintAndSend,
     sfQuery: realSfQuery,
     getSecret: realGetSecret,
+    env: process.env,
     ...deps,
   };
   // Per-tenant portal addresses (D-078). Built once per warm container; it reads the
@@ -426,9 +428,14 @@ export function createHandler(deps = {}) {
     // scripts/verify-dealer-module.mjs, check E). Added here, not in resolveIdentity,
     // because the identity is shared by every Lambda and only this endpoint reports it.
     const access = identity.access ? { ...identity.access, manifestVersion: MANIFEST_VERSION } : identity.access;
+    // `changeRequests` (D-098): may this person send a change request, and are they one of the
+    // reviewers. The same function sundial-notify enforces — so CHANGE_REQUEST_REVIEWERS must be
+    // set on BOTH Lambdas; missing here only hides the reviewer's controls.
+    const { canCreate, canReview } = changeRequestRights(identity, d.env);
     return jsonResponse(200, cors, {
       user: { ...identity.user, access },
       tenant: { clientId: identity.tenantId, slug: identity.tenantSlug ?? null },
+      changeRequests: { canCreate, canReview },
     });
   } catch (err) {
     // Real error to CloudWatch only; generic body to the caller.

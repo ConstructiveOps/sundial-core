@@ -4354,3 +4354,25 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 - "No change" is the record's Last Modified Date: any Salesforce edit counts, automated ones too (budget recalcs, backfills); solar comments do not. The 2026-08-24 bulk fix touched every project, so no project reads older than 2026-08-25 today.
 - The glossary's "open (solar)" needs a stage; the Residential dashboard's open projects include the blank-stage ones — both are written down in `docs/reporting-glossary.md`.
 - conops-demo has no budget GP (Budget GP % not available there) and static data (every open project is "untouched").
+
+## D-098 (2026-12-21): "Request a change" — in-app change requests, the Harmon pilot (intake only)
+
+**Context.** Tim wants every Sundial instance to let a user photograph the page, mark it up, say what they want and send it to Constructive Operations (`docs/sundial-template/CHANGE-REQUESTS.md`). The body, routes, statuses and columns in its section 4 are a contract shared with the Salesforce-free template. This is stage 1: no agent, no automation.
+
+**Decision.**
+1. **Supabase only** (`sql/2026-12-21_change_requests.sql`): `sundial_change_requests`, `sundial_change_request_messages`; service role only. Contract names map to `requester_profile_id`, `author_profile_id`, `created_at`.
+2. **Hosted in `sundial-notify`** (`requests.js`): it serves every signed-in scope, has the notifier, and its role already has S3 and SES. The routes do not use the `notify.self` action.
+3. **One access rule, `changeRequestRights()` in `lib/change-requests.js`**, used by the routes and by `/auth/me`:
+   - create = `superAdmin === true`, whatever the access level;
+   - read = a Super Admin their own tenant's, a reviewer every tenant's (another tenant's request is a 404); whoever reads may add a message;
+   - status = reviewers only.
+   - A reviewer is a login whose **verified token email** (`identity.authEmail`, new and additive) is in `CHANGE_REQUEST_REVIEWERS`. Never `Email__c`: that is a field somebody types. Unset = nobody.
+4. **Pictures are KMS-encrypted and handed out as 15-minute links. This is a Harmon-only measure.** The `sfsolproj` bucket policy lets anyone holding a file's link read it, with no sign-in and no expiry (`PublicReadObjectByLink`; until 2026-12-21 anyone could also list the bucket), and a photographed page can show customers, margins or payroll. S3 refuses an anonymous read of an `aws:kms` object whatever the bucket policy says, so `SUNDIAL/_requests/` is protected without touching the bucket XFiles Pro and every public file link depend on. **The template uses a private bucket and does not need this**; it keeps the signed links.
+5. **Who is told, by bell and email:** a new request → every reviewer; a reviewer's message or a status change → the requester; **a Super Admin's message → the reviewers** (Tim, 2026-12-21 — otherwise the answer to a "question" would arrive silently). Never the author of a message. The office switch `requests` (on by default) governs the bell and push, never the email. No email carries the picture. Links use the requester's tenant's portal address (D-078).
+6. **Two limits beyond the contract:** a path starting `//` or `/\` is refused (a browser reads it as another site, and it becomes a link), and the marks together may be 256 KB.
+
+**Consequences.**
+- Lambda refuses a request over 6 MB, so the two pictures together must stay under about 4.4 MB although each may be 4 MB: the portal shrinks each to about 1.5 MB.
+- `CHANGE_REQUEST_REVIEWERS` lives on two Lambdas (`sundial-notify` enforces, `sundial-auth-proxy` reports).
+- The bucket's 365-day move to Glacier covers `SUNDIAL/`, so a request's pictures stop opening after a year.
+- The bucket policy was narrowed the same day from public `s3:List*` + `s3:Get*` to public `s3:GetObject` on objects only: anonymous listing is refused, a file still opens by its link, which Tim wants. The KMS encryption of request pictures stays: without it, their plain links would open too.

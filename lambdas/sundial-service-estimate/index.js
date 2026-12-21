@@ -110,7 +110,7 @@ import { renderPhotoReportPdf as realRenderPhotoReportPdf } from "../../lib/phot
 import { resizeJpegForReport as realResizeJpegForReport, ORIENTATION_HEAD_BYTES } from "../../lib/image-resize.js";
 import { createSmsSender } from "../../lib/sms-send.js";
 import { createNotifier } from "../../lib/notify.js";
-import { alertAssigned, alertNewIntake, alertUnassignedCustomer, NOT_AN_INTAKE } from "../../lib/service-intake-alerts.js";
+import { alertAssigned, alertNewIntake, alertUnassignedCustomer, NOT_AN_INTAKE, intakeSkipReason, serviceStageForIntake } from "../../lib/service-intake-alerts.js";
 // 2026-10-22: the customer's feed gets the server's own intake / assignment lines (D-084);
 // a new follow-up date ticks Follow-up needed.
 import { commentOnCustomerWrite, userDisplayName } from "../../lib/intake-comment.js";
@@ -1165,7 +1165,11 @@ export function createHandler(deps = {}) {
    */
   async function intakeAlerts(ctx, r, { assignedTo = null, assignedBefore = null, record = null, answered = null, billToType = null, intakeChannel = null } = {}) {
     const customer = r?.customer;
-    if (!customer?.Id) return;
+    if (!customer?.Id) return null;
+    // A real new intake (the SAME rule as the bell) puts the customer in New when the stage is
+    // blank / Resolved / Closed (2026-12-18). Before the bells, so a failure here is only logged.
+    const isIntake = !intakeSkipReason({ customer, record, answered: answered ?? r.intakeAnswered ?? [], billToType, intakeChannel });
+    const stage = isIntake ? await reopenServiceStage(ctx, customer.Id, { via: record?.type ?? "customer" }) : null;
     const rang = [];
     if (assignedTo && assignedTo !== assignedBefore) {
       await alertAssigned({ notifier: d.notifier, tenantId: ctx.tenantId, customer, assignedToSfId: assignedTo, actorUserSfId: ctx.userId, actorName: ctx.actor?.name ?? null, now: d.now() });
@@ -1184,11 +1188,59 @@ export function createHandler(deps = {}) {
       exceptUserSfIds: rang,
       now: d.now(),
     });
-    if (!NOT_AN_INTAKE.includes(intake?.reason)) return; // it was an intake: one bell
-    if (rang.length) return;
+    if (!NOT_AN_INTAKE.includes(intake?.reason)) return stage; // it was an intake: one bell
+    if (rang.length) return stage;
     const reason = r.created ? "created" : r.unarchived ? "unarchived" : r.taggedNow ? "created" : null;
-    if (!reason || assignedTo || assignedBefore) return;
+    if (!reason || assignedTo || assignedBefore) return stage;
     await alertUnassignedCustomer({ notifier: d.notifier, sfQuery: d.sfQuery, tenantId: ctx.tenantId, customer: { ...customer, Assigned_To__c: null }, reason, billToType, actorUserSfId: ctx.userId, now: d.now() });
+  }
+
+  /**
+   * A real new intake → Service_Stage__c = New when it is blank, Resolved or Closed
+   * (lib/service-intake-alerts.js serviceStageForIntake); every open working stage is left alone.
+   * A reopen (Resolved / Closed → New) also clears Service_Resolution__c / Service_Resolved_Date__c
+   * in the same write (Tim, 2026-12-21) — the old values are kept on the activity row.
+   * Re-reads the stage first; describe-guarded; best-effort (never throws, never fails the request).
+   * Returns { from, to } when it wrote, else null.
+   */
+  async function reopenServiceStage(ctx, customerId, { via = null } = {}) {
+    try {
+      if (!customerId || !ctx?.tenantId) return null;
+      const values = await picklistValues(CUSTOMER_SF_OBJECT, SERVICE_STAGE_FIELD);
+      const newStage = values ? matchPicklist(SERVICE_STAGE_NEW, values) : null;
+      if (!newStage) return null; // org without the field / value: nothing to do
+      const clearable = [];
+      for (const f of ["Service_Resolution__c", "Service_Resolved_Date__c"]) if (await fieldExists(CUSTOMER_SF_OBJECT, f)) clearable.push(f);
+      const rows = await d.sfQuery(
+        `SELECT Id, ${[SERVICE_STAGE_FIELD, ...clearable].join(", ")} FROM ${CUSTOMER_SF_OBJECT} ` +
+          `WHERE Id = '${soqlEscapeString(customerId)}' AND Client__c = '${soqlEscapeString(ctx.tenantId)}' LIMIT 1`
+      );
+      const row = rows?.[0];
+      if (!row) return null;
+      const from = row[SERVICE_STAGE_FIELD] ?? null;
+      const move = serviceStageForIntake(from);
+      if (!move) return null;
+      const upd = { [SERVICE_STAGE_FIELD]: newStage };
+      const cleared = {};
+      if (move.reopen) {
+        for (const f of clearable) {
+          if (row[f] != null && row[f] !== "") cleared[f] = row[f];
+          upd[f] = null;
+        }
+      }
+      await d.sfUpdateRecord(CUSTOMER_SF_OBJECT, customerId, upd);
+      await markStale(CACHE.customer, [customerId], ctx.tenantId);
+      await act(ctx, {
+        event: EVENTS.CUSTOMER_TAGGED,
+        recordType: "customer",
+        recordSfId: customerId,
+        details: { via: "intake", intakeVia: via, field: SERVICE_STAGE_FIELD, from, to: newStage, reopened: move.reopen, ...(Object.keys(cleared).length ? { cleared } : {}), service: true },
+      });
+      return { from, to: newStage };
+    } catch (e) {
+      console.error("intake stage → New failed:", e?.sfBody || e?.message || String(e));
+      return null;
+    }
   }
 
   async function flushEvents(ctx, events, refs) {
@@ -2018,12 +2070,12 @@ export function createHandler(deps = {}) {
       await flushEvents(ctx, events, {});
       // The request's own "Tell us more" (req.description) is an intake answer too, once written.
       const answered = [...(r.intakeAnswered || []), ...(upd.Description__c !== undefined && !(r.intakeAnswered || []).includes("description") && serviceFieldsWritten ? ["description"] : [])];
-      await intakeAlerts(ctx, r, { assignedTo: upd.Assigned_To__c ?? null, assignedBefore: customer.Assigned_To__c ?? null, record: { type: "customer", id: customer.Id }, answered });
+      const reopened = await intakeAlerts(ctx, r, { assignedTo: upd.Assigned_To__c ?? null, assignedBefore: customer.Assigned_To__c ?? null, record: { type: "customer", id: customer.Id }, answered });
       return jsonResponse(created ? 201 : 200, cors, {
         success: true,
         customerId: customer.Id,
         customerCreated: created,
-        serviceStage: upd[SERVICE_STAGE_FIELD] ?? customer[SERVICE_STAGE_FIELD] ?? null,
+        serviceStage: reopened?.to ?? upd[SERVICE_STAGE_FIELD] ?? customer[SERVICE_STAGE_FIELD] ?? null,
         warnings,
       });
     },
@@ -2512,7 +2564,7 @@ export function createHandler(deps = {}) {
   const money = createMoneyCore(d, { act, markStale, CACHE, publicEstimateUrl: (token, ctx) => publicEstimateUrl(token, publicBaseFor(ctx)), randomToken: d.randomToken });
   // The Service Club (D-073): public join / truck roll / request, the office's memberships,
   // and the webhook's subscription branch (consulted by stripe.js before the payments branch).
-  const club = createClubHandlers(d, { resolveCustomer, createEstimateRecord, createJobRecord, addLinesToEstimate, loadEstimate, loadLines, recomputeAndStore, estimateTotals, act, markStale, flushEvents, CACHE, jsonResponse, bad, notFound, sfError, brandFor, publicBaseFor, notifier: d.notifier });
+  const club = createClubHandlers(d, { resolveCustomer, reopenServiceStage, createEstimateRecord, createJobRecord, addLinesToEstimate, loadEstimate, loadLines, recomputeAndStore, estimateTotals, act, markStale, flushEvents, CACHE, jsonResponse, bad, notFound, sfError, brandFor, publicBaseFor, notifier: d.notifier });
   Object.assign(H, club.handlers);
   const stripeH = createStripeHandlers(d, { money, act, markStale, brandFor, jsonResponse, bad, notFound, sfError, CACHE, club, notifier: d.notifier, publicEstimateUrl: (token, ctx) => publicEstimateUrl(token, publicBaseFor(ctx)), randomToken: d.randomToken, portalBaseUrl: (ctx) => publicBaseFor(ctx) });
   Object.assign(H, createInvoiceHandlers(d, { loadEstimate, loadLines, estimateTotals, act, markStale, brandFor, jsonResponse, bad, notFound, sfError, CACHE, customerEmailFor, recipientRecords, money })); // issue never charges a card (2026-10-19): chargeInvoice is the Charge card route's alone

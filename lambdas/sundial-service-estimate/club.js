@@ -46,7 +46,7 @@ import { candidateSoql, matchCandidates, normalizeNewCustomer, CANDIDATE_SELECT,
 import { ESTIMATE_SF_OBJECT, JOB_SF_OBJECT } from "./fields.js";
 import { ITEM_SELECT, ITEM_SF_OBJECT } from "./pricebook.js";
 import { CLUB_BOOKING_APPROVAL_METHOD } from "../../lib/approval-methods.js";
-import { notifyIntakeAudience, SERVICE_NEW_INTAKE_CATEGORY } from "../../lib/service-intake-alerts.js";
+import { notifyIntakeAudience, SERVICE_NEW_INTAKE_CATEGORY, intakeSkipReason } from "../../lib/service-intake-alerts.js";
 
 
 export const PLAN_SF_OBJECT = "Sundial_Service_Plan__c";
@@ -479,6 +479,12 @@ export function createClubHandlers(d, h) {
    * club's team email (when one is configured). The bell goes first — it needs no SES.
    * bell = { tenantId, category, kind, url?, recordType?, recordSfId?, dedupeKey }
    */
+  /** The website call-me / booking ring the intake bell, so the customer's stage follows the intake rule too. Best-effort. */
+  async function websiteIntakeStage(ctx, customer, via) {
+    if (!h.reopenServiceStage || intakeSkipReason({ customer, website: true })) return null;
+    return h.reopenServiceStage(ctx, customer.Id, { via });
+  }
+
   async function notifyTeam(cfg, { subject, lines, bell }) {
     if (bell?.tenantId && h.notifier && bell.category === SERVICE_NEW_INTAKE_CATEGORY) {
       // The website's call-me and booking are new Service intakes (D-074 amendment 5): the intake
@@ -902,6 +908,8 @@ export function createClubHandlers(d, h) {
         console.error("club truck roll: session failed:", e instanceof StripeError ? `${e.code} ${e.message}` : e?.message || e);
         return jsonResponse(502, cors, { error: "stripe_error", code: "STRIPE_ERROR", message: "We couldn't start the payment. Please give us a call — your request has been received." });
       }
+      // A real new intake (the same rule as the popups' bell): blank / Resolved / Closed → New (2026-12-18).
+      await websiteIntakeStage(t.ctx, customer, "booking");
       const cfg = await clubConfig(t.slug);
       await notifyTeam(cfg, { subject: `Online booking started: ${name} — ${plan.Name}`, lines: [`${name} is booking a ${plan.Name} online ($${money(totals.depositAmount).toFixed(2)}). The job is on the board once they pay; if they don't, it stays in Needs Intake Review.`, `Address: ${customer.Street__c ? [customer.Street__c, customer.City__c, customer.State__c, customer.Postal_Code__c].filter(Boolean).join(", ") : "—"}`, `Phone: ${customer.Primary_Phone__c ?? "—"} · Email: ${customer.Primary_Email__c ?? "—"}`, issue ? `The issue: ${issue}` : null].filter(Boolean), bell: { tenantId: t.tenantId, category: SERVICE_NEW_INTAKE_CATEGORY, kind: "booking", url: `/service/jobs/${job.id}`, recordType: "job", recordSfId: job.id, dedupeKey: `club:booking:${job.id}` } });
       return jsonResponse(200, cors, { url: session.url, jobId: job.id, estimateId: est.id, amount: money(totals.depositAmount), mode: stripe.config.mode });
@@ -935,6 +943,7 @@ export function createClubHandlers(d, h) {
       const jobRow = await d.sfQuery(`SELECT Id, Name FROM ${JOB_SF_OBJECT} WHERE Id = '${job.id}' LIMIT 1`);
       const number = jobRow?.[0]?.Name ?? null;
       const name = customer.Name || [customer.First_Name__c, customer.Last_Name__c].filter(Boolean).join(" ");
+      await websiteIntakeStage(t.ctx, customer, "call_me"); // blank / Resolved / Closed → New (2026-12-18)
       const cfg = await clubConfig(t.slug);
       await notifyTeam(cfg, { subject: `Website service request: ${name}${number ? ` (${number})` : ""}`, lines: [`${name} asked for a call from the website.`, `Phone: ${customer.Primary_Phone__c ?? "—"} · Email: ${customer.Primary_Email__c ?? "—"}`, `Address: ${[customer.Street__c, customer.City__c, customer.State__c, customer.Postal_Code__c].filter(Boolean).join(", ") || "—"}`, message ? `They wrote: ${message}` : "They didn't describe the issue.", `The job is in Needs Intake Review in Sundial.`], bell: { tenantId: t.tenantId, category: SERVICE_NEW_INTAKE_CATEGORY, kind: "call_me", url: `/service/jobs/${job.id}`, recordType: "job", recordSfId: job.id, dedupeKey: `request:${job.id}` } });
       return jsonResponse(201, cors, { success: true, jobNumber: number });

@@ -56,6 +56,9 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Sales dashboard → Ralph Romano; Executive overview → Julie King, explicitly (user overrides in `scripts/seed-dashboards.mjs`, applied) — 2026-12-16
 - [x] Drill links: `drill: { definition }` on every metric widget but the placeholders — 2026-12-16
 - [x] Portal test coverage: zz-manager → Service, zz-exec → Sales as seeded user overrides (Harmon); `verify-dashboards.mjs` reworked around them — 52 checks pass — 2026-12-17
+- [x] D-094 am. 1: Executives → Executive overview before their department; Beth Butts → Service override; the fuller Residential dashboard (5 new widgets with drills) — verify 73 checks pass — 2026-12-21
+- [ ] Tim: check the Executive rule on your own Dashboard (Executive, Residential Solar → should be the Executive overview)
+- [ ] Executive overview timing: 8–23 s right after the 2026-12-21 deploy (Service line / call / invoice reads; gross margin timed out twice), 0.6–1.7 s minutes later — watch; if it recurs, look at the Service reads' plans or the result cache
 - [ ] Admin routes for dashboards / widgets / assignments + `reports.admin` (R2 follow-up)
 - [ ] harmon-crm: the Dashboard page on `GET /dashboards/me` (period picker, tiles with comparison + coverage, trend, bar, table, list, "not available" reasons) and the marketing-spend grid; then the feature-inventory row
 - [ ] Residential: GP a month after install (needs Acumatica actuals); labor vs budget switches on when calls are linked to solar projects

@@ -1,5 +1,15 @@
 # Sundial — Progress Log
 
+## 2026-12-21 — Dashboards: Executives get the overview first; a fuller Residential dashboard (D-094 am. 1)
+
+- **Who gets which dashboard.** `pickAssignment` is now user → (an Executive's) access level → department → access level (`LEVELS_BEFORE_DEPARTMENT`). On Harmon 9 Executives move to the Executive overview (8 from Residential, plus Beth Butts from Service); Beth Butts keeps Service by a new user override; Admins and Managers are unchanged. conops-demo: its Executive moves from Residential to the overview.
+- **Residential dashboard**, nine widgets: Cycle time · Budget GP % · Projects sold (count + contract $, Sales $'s definition) · Installs completed; Open projects by stage (bar, the picklist's order); Installs per month (12 months); Open projects with no change in 14 days (list; Billing and Billing Complete - Pending Closeout left out and said in the note; oldest first; linked); Labor hours vs budget and GP a month after install at half width. Every new widget has a drill. Coverage on Harmon's solar cache: contract date 85% of all projects (~99% of those created in 2026), contract amount on all but one of the last 12 months' contracts, stage 4,576 of 4,582, last modified 100%, install complete 81% of the open post-install projects.
+- No new index (the untouched cutoff is not a period filter — named in the index test); no SQL to run.
+- Glossary: install complete / the dashboard's open projects / untouched projects (regenerated).
+- **Tests:** full suite 2,387, all pass but four already known: the two `scripts/demo-seed/growth.test.js` cases and `scripts/hcp-import.test.js` (both in TASKS), plus `_delivery/` copies are not in the run. Dashboard tests 54 of 54.
+- **Deployed** `sundial-reports`; seed dry run → Harmon: Residential's 9 widgets + Beth Butts; conops-demo: Residential's 9 widgets; applied; a re-plan finds nothing. **`verify-dashboards.mjs`: 73 checks, ALL PASSED** (a new R section: the nine Residential widgets answer, every drill runs, projects sold / installs / open by stage / untouched equal their drills, contract $ = Sales $).
+- **Overview timing:** the verify's run and a second check right after the deploy were slow (median 2.1 s; 8–23 s with gross margin / hours per job TIMED_OUT twice) — the Service line / call / invoice reads, not the new widgets; re-measured a few minutes later at 0.6–1.7 s with an occasional 5–7 s run. Not changed by this work; watch it (TASKS).
+
 ## 2026-12-21 — Service bug fixes (Paige, Dec 18): the saved values reach the cache at once; a new intake reopens the customer (D-097, D-074 am. 7)
 
 **Asked (Paige King via Tim).** (1) SVC-00006, closed in the portal by Beth (Scheduled → Closed, Dec 17 23:29 UTC), stayed on "Work Orders untouched for two weeks" until the next sync: `sundial-sf-update` only flagged the row `is_stale`, and the dashboards / reports read the cache columns as they are. (2) A real new Service intake on a customer whose Service stage is blank, Resolved or Closed should put them back in New.

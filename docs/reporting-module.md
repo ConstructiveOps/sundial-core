@@ -339,15 +339,17 @@ At Sonnet 5.5 prices ($2 / $10 per million in / out, $0.10 cache read, $4 cache 
 **Proof:** `node scripts/verify-report-assist.mjs` (ZZ users): five canned requests that must come back as definitions that run, an ambiguous one that must come back as a question, refine, explain, a sales rep's 403, and the 429 by filling zz-admin's own daily counter (restored after). It prints tokens and latency per turn.
 
 ### 7.3 R2 — office dashboards (built 2026-12-16, D-094, `feat/r2-dashboards`)
-**Which dashboard.** `GET /dashboards/me` resolves the caller's **user** assignment, then their **`Default_Department__c`**, then their **`Access_Level__c`**, else `{ dashboard: null, reason: "NO_DASHBOARD_ASSIGNED" }` (`lib/dashboards.js`). Action `dashboards.read` (tenant scope). Seeded by `scripts/seed-dashboards.mjs` (dry run; `--apply`), which IS the layout until admin routes exist:
+**Which dashboard.** `GET /dashboards/me` resolves the caller's **user** assignment, then — **for an Executive** — the Executive level's assignment (D-094 am. 1, 2026-12-21: nearly every office user's department is Residential Solar; `LEVELS_BEFORE_DEPARTMENT`), then their **`Default_Department__c`**, then their **`Access_Level__c`**, else `{ dashboard: null, reason: "NO_DASHBOARD_ASSIGNED" }` (`lib/dashboards.js`). Action `dashboards.read` (tenant scope). Seeded by `scripts/seed-dashboards.mjs` (dry run; `--apply`), which IS the layout until admin routes exist:
 
 | Target | Dashboard |
 |---|---|
-| Executive / Admin / Manager (level) | Executive overview |
-| Department Service | Service |
-| Department Residential Solar | Residential |
+| Executive (level — before the department) | Executive overview |
+| Admin / Manager (level — after the department) | Executive overview |
+| Department Service | Service (Admins, Managers) |
+| Department Residential Solar | Residential (Admins, Managers) |
 | Harmon: Dan King, Paige King, Julie King (user) | Executive overview |
 | Harmon: Ralph Romano (user) | Sales |
+| Harmon: Beth Butts (user; Executive, Service department — 2026-12-21) | Service |
 | Harmon: ZZ test users — zz-manager → Service, zz-exec → Sales (user; the portal's test coverage, 2026-12-17) | Service / Sales |
 
 **Periods** `mtd` (default) · `last_month` · `qtd` · `ytd` · `custom&from&to` (≤ 3 years), Arizona dates. **Comparison** per widget: `previous_period` (MTD = the same days of last month; last month = the month before; QTD = the same calendar day three months back; YTD = the same days last year; custom = the equal span before), `last_month`, `same_period_last_year`, `none`.
@@ -372,11 +374,16 @@ At Sonnet 5.5 prices ($2 / $10 per million in / out, $0.10 cache read, $4 cache 
 | `residential.cycle_time` | tile | median days contract → install complete, installs in the period |
 | `residential.gp_percent` | tile | budget GP (no comm / with comm) weighted by contract amount; internal / dealer by D-085 |
 | `residential.labor_vs_budget` | tile | clocked hours on calls linked to a solar project ÷ its `total_job_hours` |
+| `residential.projects_sold` | tile | projects with `contract_date` in the period + Σ `contract_amount` (two values, both compared) — Sales $'s definition |
+| `residential.installs_completed` | tile | projects with `install_complete` in the period |
+| `residential.open_by_stage` | bar | open projects now (`stage` not terminal, blank = "No stage") in the Stage picklist's order |
+| `residential.installs_trend` | trend | installs by month of `install_complete`, 12 months |
+| `residential.untouched_projects` | list | open, not Billing / Billing Complete - Pending Closeout, `lastmodifieddate` before today − 14, oldest first, linked; a `note` says what is left out |
 | `residential.gp_after_install`, `commercial.placeholder` | tile | placeholders |
 
 **The response:** `{ dashboard: { id, name, description, resolvedBy }, period, periods, asOf, widgets: [{ id, type, title, position, source, metricKey, period, comparison, status: "ok" | "not_available", code?, reason?, label, unit, shape, data, ms }] }`. `data` by shape — value: `{ value, compareValue, delta, deltaPct, coverage?, detail?, breakdown?, values?, note? }`; series: `{ series: [{ period, from, value }] }`; breakdown: `{ rows: [{ label, value }] }`; table: `{ columns, rows, summary, note }`; list: `{ value, rows: [{ id, name, path, … }] }`. **Not available** codes: `GATED`, `NO_SYNC`, `LOW_COVERAGE`, `NO_DENOMINATOR`, `TOO_MANY_RECORDS`, `NO_SPEND`, `NO_LINKED_CALLS`, `PLACEHOLDER`, `TIMED_OUT`, `ERROR`, `REPORT_DELETED`, `REPORT_NOT_SHARED`, `REPORT_INVALID`, `UNKNOWN_METRIC`, `WIDGET_MISCONFIGURED`.
 
-**Drill links (2026-12-16).** Every metric widget except the two placeholders carries `drill: { definition }` — the main report behind its number (`lib/dashboard-metrics.js` `DRILLS`, one builder per metric key), filtered to the widget's period with typed dates (the trend: its 12 months; Service Club / untouched: as of now), validated with the viewer's gates and stripped of what they cannot see (`drillFor`, the saved-report `stripDefinition`). The portal opens it in the Reports editor. A test runs every drill on the engine and checks the revenue, leads and sales $ drills' totals equal their figures.
+**Drill links (2026-12-16).** Every metric widget except the two placeholders carries `drill: { definition }` — the main report behind its number (`lib/dashboard-metrics.js` `DRILLS`, one builder per metric key), filtered to the widget's period with typed dates (a trend: its 12 months; Service Club / untouched jobs / open and untouched projects: as of now), validated with the viewer's gates and stripped of what they cannot see (`drillFor`, the saved-report `stripDefinition`). The portal opens it in the Reports editor. A test runs every drill on the engine and checks the revenue, leads and sales $ drills' totals equal their figures.
 
 **Time.** Six widgets at a time, 8 s each, 25 s for the response; the log line names the six slowest engine calls (table, start, ms). `sql/2026-12-16_dashboard_indexes.sql` indexes the period columns of the customer, solar and invoice caches — a test fails when a metric filters an unindexed one.
 

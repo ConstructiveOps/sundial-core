@@ -4334,3 +4334,23 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 2. On every path that rings the intake bell — Add to Service, New Estimate, New Job, the website call-me, online booking (at checkout start) — the estimate Lambda re-reads `Service_Stage__c` and sets New when it is blank, Resolved or Closed (`serviceStageForIntake`). **An open working stage is never moved** (Contact Attempt Made, In Progress, Waiting on…, Estimate Created, On Hold, New).
 3. A reopen (Resolved / Closed → New) clears `Service_Resolution__c` and `Service_Resolved_Date__c` in the same write (Tim, 2026-12-21); the old values are kept on the activity row.
 4. Describe-guarded and best-effort; never a reason to fail the request. A customer-page edit is not an intake and moves nothing. No backfill (Tim).
+
+## D-094 amendment 1 (2026-12-21): an Executive gets the Executive overview before their department; a fuller Residential dashboard
+
+**Context.** Nearly every Harmon office user carries `Default_Department__c = Residential Solar`, so under D-094's user → department → access level order most Executives (8 of the 12 without an override) landed on the Residential dashboard. And the Residential dashboard had four tiles, two of them not available.
+
+**Decision.**
+1. **Resolution is user → (an Executive's) access level → department → access level** (`lib/dashboards.js` `LEVELS_BEFORE_DEPARTMENT = ["Executive"]`, `pickAssignment`). Admins and Managers still go by department. `resolvedBy` stays `access_level`. No data change: "Executive → Executive overview" was already seeded.
+2. **Beth Butts** (Executive, Service department) keeps the Service dashboard by user override (Tim). Dan, Paige and Julie King's overview overrides are now redundant and kept.
+3. **The Residential dashboard** (`scripts/seed-dashboards.mjs`, both tenants): Cycle time · Budget GP % · **Projects sold** · **Installs completed** on the top row; **Open projects by stage** (bar) and **Installs per month, last 12 months** (trend); **Open projects with no change in 14 days** (list); Labor hours vs budget and GP a month after install at half width at the bottom. Five new metrics in `lib/dashboard-metrics.js`, each with a drill:
+   - `residential.projects_sold` — projects with `contract_date` in the period and Σ `contract_amount`, compared; the definition Sales $ uses (cancelled contracts included), so the two agree. Not `sold_date` (46% filled).
+   - `residential.installs_completed` — `install_complete` in the period, compared; a count (none = a real 0).
+   - `residential.open_by_stage` — open = `stage` `not_in` `SOLAR_TERMINAL_STAGES` (blank stages included, shown "No stage"), in the Stage picklist's own order; drill = a summary report grouped by stage.
+   - `residential.installs_trend` — installs by month of `install_complete`, 12 months; its drill covers the 12 months (`TREND_KEYS`).
+   - `residential.untouched_projects` — open, **not Billing / Billing Complete - Pending Closeout** (Tim: they wait on payment, not work; said in the widget's note), `lastmodifieddate` before today − 14 (Arizona), oldest first, linked to `/projects/solar/{id}`. The list and its drill share one filter, so the drill's count is the figure.
+4. No new index: the untouched cutoff is not a period filter (the index test names it as the one exception).
+
+**Consequences.**
+- "No change" is the record's Last Modified Date: any Salesforce edit counts, automated ones too (budget recalcs, backfills); solar comments do not. The 2026-08-24 bulk fix touched every project, so no project reads older than 2026-08-25 today.
+- The glossary's "open (solar)" needs a stage; the Residential dashboard's open projects include the blank-stage ones — both are written down in `docs/reporting-glossary.md`.
+- conops-demo has no budget GP (Budget GP % not available there) and static data (every open project is "untouched").

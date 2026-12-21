@@ -141,10 +141,14 @@ test("who: the office (Executive / Admin / Manager) reads; a rep, a dealer and a
   for (const level of ["Executive", "Admin", "Manager"]) assert.equal((await call("/dashboards/me", { identity: identityFor(level) })).status, 200, level);
 });
 
-test("resolution: user override → department → access level; an inactive dashboard falls through; nothing → the empty state", async () => {
+test("resolution: user override → (an Executive's) level → department → access level; an inactive dashboard falls through; nothing → the empty state", async () => {
   const dan = await call("/dashboards/me", { identity: identityFor("Executive", { id: "a0UDAN", department: "Residential Solar" }) });
   assert.deepEqual([dan.body.dashboard.name, dan.body.dashboard.resolvedBy], ["Executive overview", "user"]);
-  const res = await call("/dashboards/me", { identity: identityFor("Executive", { department: "Residential Solar" }) });
+  // D-094 am. 1: an Executive gets the Executive overview before their department ...
+  const exec = await call("/dashboards/me", { identity: identityFor("Executive", { department: "Residential Solar" }) });
+  assert.deepEqual([exec.body.dashboard.name, exec.body.dashboard.resolvedBy], ["Executive overview", "access_level"]);
+  // ... an Admin still goes by department
+  const res = await call("/dashboards/me", { identity: identityFor("Admin", { department: "Residential Solar" }) });
   assert.deepEqual([res.body.dashboard.name, res.body.dashboard.resolvedBy], ["Residential", "department"]);
   const roof = await call("/dashboards/me", { identity: identityFor("Manager", { department: "Roofing" }) });
   assert.deepEqual([roof.body.dashboard.name, roof.body.dashboard.resolvedBy], ["Executive overview", "access_level"]);

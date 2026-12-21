@@ -1502,8 +1502,8 @@ Action **`dashboards.read`** (tenant scope: Executive / Admin / Manager). `perio
 `mtd`; `from` / `to` only with `custom` (from ≤ to, ≤ 1,096 days) — anything else is
 `400 { error: "invalid_request", code: "BAD_PERIOD", field, message }`.
 
-→ `200 { dashboard: null, reason: "NO_DASHBOARD_ASSIGNED", period }` when no user / department /
-access-level assignment resolves, else:
+Order: the user's own assignment; for an **Executive**, the Executive level's (D-094 am. 1); the
+department; the access level. → `200 { dashboard: null, reason: "NO_DASHBOARD_ASSIGNED", period }` when none resolves, else:
 ```json
 {
   "dashboard": { "id": "…", "name": "Executive overview", "description": "…", "resolvedBy": "user" },

@@ -50,6 +50,15 @@
 - **Finished / closed (solar)** = `solar.stage` `in` the terminal list. **Cancelled** = `in`
   [Cancelled, Cancelled - Awaiting Sales to Resell]. **Archived** = `in` [Archive, Request to Archive].
 - **Installed / PTO** = `solar.pto_approved_date` (a date: filter it by period).
+- **Install complete / installs completed** (the Residential dashboard's installs, cycle time and
+  "installs per month") = `solar.install_complete` `between` the period.
+- **Open projects (the Residential dashboard)** = `solar.stage` `not_in` the terminal list, blank
+  stages INCLUDED (the bar shows them as "No stage") — unlike "open" above, which also needs
+  `not_blank`.
+- **Untouched / stale projects (the Residential dashboard)** = open as just above, `solar.stage`
+  also `not_in` [Billing, Billing Complete - Pending Closeout] (they wait on payment, not work),
+  and `solar.lastmodifieddate` `before` today minus 14 days. Any Salesforce edit counts as a
+  change, an automated one too; comments do not.
 - **Stage families (solar.stage):**
   - Sold, waiting to start: Sold - Pending Review
   - Survey & design: Audit, Site survey scheduled, Audit Photos Received, Design Ordered, Utility Input, Design Received, PM Review, Re-Roof Needed, Sent HO Design, HOA Pending

@@ -17,6 +17,10 @@
 //   Sales → no level or department; Ralph Romano as a user override (Harmon)
 //   Harmon only: Dan King, Paige King and Julie King → Executive overview, Ralph Romano → Sales
 //   (user overrides — they are Residential Solar, which would otherwise win)
+// 2026-12-21 (D-094 am. 1): an EXECUTIVE gets the Executive overview before their department
+// (lib/dashboards.js LEVELS_BEFORE_DEPARTMENT); Admins / Managers still go by department.
+// Beth Butts (Executive, Service) → Service by user override; zz-manager → Service and
+// zz-exec → Sales for the portal's test coverage (ZZ TEST users).
 // conops-demo gets the same dashboards and fallbacks, no user overrides.
 
 import { pathToFileURL } from "node:url";
@@ -34,6 +38,9 @@ export const TENANTS = Object.freeze({
       // Executive / Residential Solar, so without these the department would give them Residential).
       { id: "a1O7y00000r889yEAA", who: "Ralph Romano", dashboard: "Sales" },
       { id: "a1O7y00000sduxhEAA", who: "Julie King", dashboard: "Executive overview" },
+      // Tim, 2026-12-21: an Executive now gets the overview before their department (D-094
+      // am. 1); Beth Butts (Executive, Service department) stays on Service by override.
+      { id: "a1O7y00000ssNjhEAE", who: "Beth Butts", dashboard: "Service" },
       // Tim, 2026-12-17: the portal's test coverage. ZZ TEST users only (CLAUDE.md), so the
       // Dashboard page can be exercised on Service and Sales without a live user's login.
       // scripts/verify-dashboards.mjs relies on these and puts them back if it moves one.
@@ -95,12 +102,18 @@ export const DASHBOARDS = Object.freeze([
   },
   {
     name: "Residential",
-    description: "Residential solar: cycle time, budget gross profit, labor against budget.",
+    description: "Residential solar: cycle time, budget gross profit, sales and installs, the open pipeline and projects nobody has touched.",
+    // Tim, 2026-12-21 (D-094 am. 1): the fuller Residential dashboard.
     widgets: [
       tile(0, 0, "Cycle time (contract to install)", "residential.cycle_time"),
       tile(3, 0, "GP % (budget)", "residential.gp_percent"),
-      tile(6, 0, "Labor hours vs budget", "residential.labor_vs_budget"),
-      tile(9, 0, "GP per job a month after install", "residential.gp_after_install"),
+      tile(6, 0, "Projects sold", "residential.projects_sold"),
+      tile(9, 0, "Installs completed", "residential.installs_completed"),
+      { x: 0, y: 2, w: 6, h: 5, type: "bar", title: "Open projects by stage", metric: "residential.open_by_stage" },
+      { x: 6, y: 2, w: 6, h: 5, type: "trend", title: "Installs per month, last 12 months", metric: "residential.installs_trend", options: { months: 12 } },
+      { x: 0, y: 7, w: 12, h: 6, type: "list", title: "Open projects with no change in 14 days", metric: "residential.untouched_projects", options: { limit: 50 } },
+      tile(0, 13, "Labor hours vs budget", "residential.labor_vs_budget", { w: 6 }),
+      tile(6, 13, "GP per job a month after install", "residential.gp_after_install", { w: 6 }),
     ],
   },
 ]);

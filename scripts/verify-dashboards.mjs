@@ -15,6 +15,8 @@
 // D. Periods: last month, QTD, YTD, custom; a bad custom period is 400.
 // E. The numbers are the engine's: the Service dashboard's revenue equals a /reports/run of
 //    the same definition; every Service widget's drill runs.
+// R. Residential (zz-admin on a temporary override): the nine widgets answer, every drill runs,
+//    projects sold / installs / open by stage / untouched equal their drills' counts.
 // F. Marketing spend round trip in the year 2001 (no live period reads it), then emptied.
 // G. Timing: the Executive overview (zz-admin), five runs — printed for PROGRESS.
 //
@@ -123,6 +125,7 @@ async function cleanUp() {
   await api(tokens.admin, "PUT", "/dashboards/marketing-spend", { year: SPEND_YEAR, rows: [] });
 }
 const widget = (r, metric) => r.body?.widgets?.find((w) => w.metricKey === metric);
+let untouchedCount = null;
 
 try {
   // --- A ------------------------------------------------------------------------------------
@@ -208,6 +211,51 @@ try {
     const r = await api(tokens.admin, "POST", "/reports/run", w.drill?.definition);
     check(`drill ${w.metricKey} → /reports/run 200`, !!w.drill && r.status === 200, `${r.status} ${r.body?.code ?? ""}`);
   }
+
+  // --- R ------------------------------------------------------------------------------------
+  console.log("\n== R. Residential (zz-admin, a temporary override) ==");
+  await override("admin", "Residential");
+  const res = await api(tokens.admin, "GET", "/dashboards/me");
+  check("zz-admin with a temporary user override → Residential", res.body?.dashboard?.name === "Residential", res.body?.dashboard?.name);
+  const RES_KEYS = ["residential.cycle_time", "residential.gp_percent", "residential.projects_sold", "residential.installs_completed", "residential.open_by_stage",
+    "residential.installs_trend", "residential.untouched_projects", "residential.labor_vs_budget", "residential.gp_after_install"];
+  check("Residential: the nine widgets, in grid order", JSON.stringify((res.body?.widgets ?? []).map((w) => w.metricKey)) === JSON.stringify(RES_KEYS), (res.body?.widgets ?? []).map((w) => w.metricKey).join(","));
+  for (const w of res.body?.widgets ?? []) console.log(`      ${w.metricKey.padEnd(32)} ${w.type.padEnd(6)} ${w.status}${w.code ? ` ${w.code}` : ""} (${w.ms ?? "-"} ms)`);
+  check("Residential: every widget answered ok or not available — none errored", (res.body?.widgets ?? []).every((w) => w.status === "ok" || (w.code && w.code !== "ERROR" && w.code !== "TIMED_OUT")));
+  for (const k of ["residential.projects_sold", "residential.installs_completed", "residential.open_by_stage", "residential.installs_trend", "residential.untouched_projects"]) {
+    check(`${k} is ok`, widget(res, k)?.status === "ok", `${widget(res, k)?.status} ${widget(res, k)?.code ?? ""}`);
+  }
+  const drillCount = async (w) => {
+    const r = await api(tokens.admin, "POST", "/reports/run", w?.drill?.definition);
+    return { status: r.status, count: Number(r.body?.aggregates?.find((a) => a.fn === "count" || a.field === "count")?.value ?? r.body?.totalRows ?? NaN), body: r.body };
+  };
+  for (const w of res.body?.widgets ?? []) {
+    if (w.metricKey === "residential.gp_after_install") {
+      check("the Residential placeholder has no drill", w.drill === undefined);
+      continue;
+    }
+    const r = await api(tokens.admin, "POST", "/reports/run", w.drill?.definition);
+    check(`drill ${w.metricKey} → /reports/run 200`, !!w.drill && r.status === 200, `${r.status} ${r.body?.code ?? ""}`);
+  }
+  const sold = widget(res, "residential.projects_sold");
+  const salesDollars = widget(resolved.exec, "sales.sales_dollars"); // zz-exec's own Sales dashboard, same period
+  check("projects sold's contract $ = the Sales dashboard's Sales $", sold?.data?.values?.[1]?.value === salesDollars?.data?.value, sold?.data?.values?.[1]?.value === salesDollars?.data?.value ? "equal" : "differs");
+  const soldDrill = await drillCount(sold);
+  check("the projects-sold drill's count is the figure", soldDrill.count === sold?.data?.value, soldDrill.count === sold?.data?.value ? "equal" : `${soldDrill.status} differs`);
+  const inst = widget(res, "residential.installs_completed");
+  const instDrill = await drillCount(inst);
+  check("the installs drill's count is the figure", instDrill.count === inst?.data?.value, instDrill.count === inst?.data?.value ? "equal" : `${instDrill.status} differs`);
+  const bar = widget(res, "residential.open_by_stage");
+  const barDrill = await drillCount(bar);
+  check("the open-by-stage bars add up to the drill's open projects", barDrill.count === bar?.data?.value && bar?.data?.rows?.reduce((a, x) => a + x.value, 0) === bar?.data?.value, `${barDrill.status}`);
+  const stale = widget(res, "residential.untouched_projects");
+  const staleDrill = await drillCount(stale);
+  check("the untouched list's count is its drill's", staleDrill.count === stale?.data?.value, staleDrill.count === stale?.data?.value ? "equal" : `${staleDrill.status} differs`);
+  check("the untouched list leaves billing stages out", !(stale?.data?.rows ?? []).some((x) => ["Billing", "Billing Complete - Pending Closeout"].includes(x.stage)));
+  check("the untouched list is oldest first and links to projects", (stale?.data?.rows ?? []).every((x, i, a) => (i === 0 || a[i - 1].lastTouched <= x.lastTouched) && /^\/projects\/solar\//.test(x.path ?? "")));
+  check("the untouched list says billing is left out", /Billing and Billing Complete - Pending Closeout are left out/.test(stale?.data?.note ?? ""));
+  console.log(`  untouched projects: ${stale?.data?.value}`);
+  untouchedCount = stale?.data?.value;
 
   // --- F ------------------------------------------------------------------------------------
   console.log("\n== F. Marketing spend ==");

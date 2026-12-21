@@ -1,5 +1,22 @@
 # Sundial — Progress Log
 
+## 2026-12-21 — Service bug fixes (Paige, Dec 18): the saved values reach the cache at once; a new intake reopens the customer (D-097, D-074 am. 7)
+
+**Asked (Paige King via Tim).** (1) SVC-00006, closed in the portal by Beth (Scheduled → Closed, Dec 17 23:29 UTC), stayed on "Work Orders untouched for two weeks" until the next sync: `sundial-sf-update` only flagged the row `is_stale`, and the dashboards / reports read the cache columns as they are. (2) A real new Service intake on a customer whose Service stage is blank, Resolved or Closed should put them back in New.
+
+**Built.**
+- `lib/cache-write-through.js` (new): after a successful PATCH, `sundial-sf-update` writes the saved values into the cache row — job, estimate, servicecall, customer only, mapped through the generated report catalog (sfField → column), blank → null, 15-character ids / unknown fields left to the sync, `is_stale` stays true, `lastmodifieddate` = the save time for job / estimate / servicecall. **The customer's sales `Stage__c` is never written** (the dealer / rep push trigger on that column); solar is not covered for the same reason. Refused values fall back to `{ is_stale: true }`; nothing fails the save.
+- `sundial-sf-update`: a job PATCH that really changes `Status__c` stamps `Status_Changed_At__c` (compared with the pre-read; the same status or a failed pre-read stamps nothing; kept out of the activity diff; the report-date move is unchanged).
+- `lib/service-intake-alerts.js`: `intakeSkipReason` — ONE "is this an intake" rule for the bell and the stage (partner Bill To, Came in by = Internal, no answers are not); `serviceStageForIntake` — blank / Resolved / Closed → New, every open working stage stays.
+- `sundial-service-estimate`: `reopenServiceStage` on all five paths that ring the intake bell — Add to Service, New Estimate, New Job, the website call-me (`clubRequest`) and online booking (`clubTruckRoll`, at checkout start). Re-reads the stage; describe-guarded; best-effort; a reopen (Resolved / Closed → New) clears `Service_Resolution__c` / `Service_Resolved_Date__c` in the same write, the old values on the `customer_tagged` activity row (`via: "intake"`, `cleared`). Tim: yes to the clearing, no backfill, a1P7y00000CejdpEAB left alone.
+- Not covered (named in the plan): writers that only flag stale (the dispatch board / tech app, the estimate Lambda's own writes incl. invoices and Stripe, the notify day-of sweep), new records, Flow / Setup edits, formula columns — they still wait for the sync.
+
+**Tests.** `lib/cache-write-through.test.js` (new, 5), sf-update `rules.test.js` (+5), `lib/service-intake-alerts.test.js` (+2), the estimate Lambda's `test.js` (+5, all five paths). Full `npm test`: 2,382 tests, 2,379 pass, 3 fail — the 2 known demo-seed tests and `scripts/hcp-import.test.js` line 219, which fails the same way on the untouched `master` (TASKS).
+
+**Deployed 2026-12-21** (esbuild inputs confirmed): sundial-sf-update, sundial-service-estimate, sundial-notify (bundles the alerts file only). No Salesforce or Supabase change.
+
+**Live check (ZZ only).** SVC-02908 (`a1c7y00000Y03OzAAJ`, archived, no calls, under "ZZ PORTAL TEST — DO NOT USE") through `PATCH /sf/job/{id}` as the ZZ admin test user: New → Triaging → back to New. Right after each save the cache row had the new status, `lastmodifieddate` and `status_changed_at` at the save time, `is_stale` true and `last_synced_at` still Dec 17 — from the write, not a sync. Nothing in our code rings on a job status change (sf-update notifies only for customer edits; the only cache trigger is on the customer cache); Salesforce Flows cannot be inspected by the integration user.
+
 ## 2026-12-18 — "Service Job" is "Work Order" for Harmon; inverter budget labels (D-096, D-078 amendment 1)
 
 **Asked (Tim).** Harmon calls a service job a "Work Order". Display text only — no API name, table, column, route, JSON key or Acumatica mapping changes. And on the Budget tab (Customer + Solar): "Microinverter/String Inverter Unit Cost" with help text, "Microinverter/String Inverter Qty"; defaults and math unchanged.

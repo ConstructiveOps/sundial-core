@@ -4,6 +4,16 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-21 — Service bug fixes: cache write-through, Status_Changed_At__c, intake → New (D-097, D-074 am. 7)
+
+- [x] `lib/cache-write-through.js` in sundial-sf-update (job, estimate, servicecall, customer; sales Stage__c excluded) — 2026-12-21
+- [x] Status_Changed_At__c on a real job status change — 2026-12-21
+- [x] Shared intake rule + New on blank / Resolved / Closed on all five bell paths; reopen clears Resolution + Resolved Date — 2026-12-21
+- [x] Deployed sundial-sf-update, sundial-service-estimate, sundial-notify; live check on ZZ SVC-02908 — 2026-12-21
+- [ ] Follow-up (not in scope): use `writeThroughCache` in the dispatch board / tech app and the estimate Lambda, which still only flag stale
+- [ ] Solar / the customer's sales `Stage__c` write-through: only with a guard against the stage push trigger ringing twice
+- [ ] `scripts/hcp-import.test.js` fails at line 219 (`e2.Archived__c` expected false) on the untouched `master` too — noticed 2026-12-21; looks date-dependent (an HCP disposition age rule), not investigated
+
 ## 2026-12-18 — "Service Job" is "Work Order" for Harmon; inverter budget labels (D-096, D-078 am. 1)
 
 - [x] Salesforce `work-order-labels-2026-12-18` (17 label-only components): validated (job `0Af7y0000038oHFCAY`, RunSpecifiedTests FileStorageAuditTest), quick-deployed (`0Af7y0000038oIrCAI`), describe confirmed — 2026-12-18

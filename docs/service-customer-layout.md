@@ -30,7 +30,11 @@ whose move is it?**
    (an old solar customer) is opened in the Service view and tagged with the **Add to
    Service** button, which also stamps `Service_Stage__c = New`. Every customer created
    from the Service module (New Customer / New Estimate / New Job / the Club join) is
-   tagged on creation, as before.
+   tagged on creation, as before. **A real new intake reopens the customer** (D-074 am. 7,
+   2026-12-21): on every path that rings the intake bell (Add to Service, New Estimate,
+   New Job, the website call-me, online booking) a blank / Resolved / Closed stage becomes
+   New and a reopen clears Resolution + Resolved Date (old values on the activity row);
+   an open working stage is never moved.
 3. **`Status__c` stays the hub's lifecycle** (Lead / Opportunity / Customer / Past
    Customer) and `Stage__c` stays the solar sales pipeline. The Service pipeline is its
    own field, `Service_Stage__c`, so nothing Service does shows up in a Sales dropdown.
@@ -48,7 +52,7 @@ whose move is it?**
 
 | Field | Type | Values / notes |
 |---|---|---|
-| `Service_Stage__c` | Picklist | **New** · Contact Attempt Made · In Progress · Waiting on Customer · Waiting on Other Department · Estimate Created · Resolved · Closed. The board's columns. Set to New by every Service create and by Add to Service; the office moves it. |
+| `Service_Stage__c` | Picklist | **New** · Contact Attempt Made · In Progress · Waiting on Customer · Waiting on Other Department · Estimate Created · Resolved · Closed. The board's columns. Set to New by every Service create and by Add to Service, and back to New from blank / Resolved / Closed by a real new intake (D-074 am. 7); the office moves it. |
 | `Service_Request_Type__c` | Picklist | System Not Producing · Monitoring Offline · Inverter / Equipment Fault · Battery Issue · Roof Leak · Panel Damage · Removal & Reinstall · Electrical / Panel Upgrade · Add-On (Battery, EV Charger, Panels) · Maintenance / Cleaning · Billing or Finance Question · Warranty Question · General Question · Other |
 | `Service_Resolution__c` | Picklist | Resolved by Phone · Referred to Manufacturer · Referred to Finance Partner · Referred to Another Department · Estimate Created · Job Created · Not Interested · No Response · Duplicate · Other. How an open request ended; empty while it is open. |
 | `Service_Resolved_Date__c` | Date | When it ended — the Flow's "closed" signal and the report's cycle time. |

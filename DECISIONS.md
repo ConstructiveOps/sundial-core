@@ -4311,3 +4311,26 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 **Context.** D-078 rule 10: the primary tenant pays nothing — no new Secrets Manager read on its paths. D-096 stores the word in `sundial/brand`, and Harmon (the primary tenant) is the tenant whose word differs.
 
 **Decision (Tim, 2026-12-18).** Harmon reads `sundial/brand` **only on the paths that print the word**, through the brand loader's five-minute cache (`lib/tenant-settings.js` `jobWordsFor`). Its company NAME still comes from `SERVICE_BRAND_NAME`, never the secret. An unreadable secret is "Job", never a failure. Every other part of rule 10 stands.
+
+## D-097 (2026-12-21): a portal save writes the saved values into the cache row, not only the stale flag
+
+**Context.** `sundial-sf-update` flagged a saved row `is_stale` and left the columns to the next sync. sf-query reads honour the flag; `sundial_report_run` (dashboards, reports, CSVs, scheduled emails) reads the columns as they are — so SVC-00006, closed in the portal, stayed on "Work Orders untouched for two weeks" until the sync (Paige, 2026-12-18).
+
+**Decision.**
+1. After a successful PATCH, sf-update writes the saved values into the cache row through `lib/cache-write-through.js`, for job, estimate, servicecall and customer. The column map is the generated report catalog (sfField → column); blank → null; 15-character ids and unknown fields are left to the sync.
+2. `is_stale` stays true — the sync still re-reads the whole row (formulas, roll-ups, the real LastModifiedDate). job / estimate / servicecall also get `lastmodifieddate` = the save time, because "untouched" reads it.
+3. **The customer's sales `Stage__c` is never written through, and solar is not covered**: a change of that column fires the dealer / rep push trigger (D-074 am. 3), and a sync in flight could flip it back and ring twice.
+4. Best-effort: refused values fall back to the stale flag alone; nothing fails the save.
+5. A job PATCH that really changes `Status__c` stamps `Status_Changed_At__c` (against the pre-read; none when it fails).
+
+**Consequences.** Saves through sf-update reach dashboards and reports at once. Writers that only flag stale (the board, the tech app, the estimate Lambda, the day-of sweep) still wait for the sync — the helper is the way to move them later. A new object added here must check for cache triggers first.
+
+## D-074 amendment 7 (2026-12-21): a real new Service intake puts the customer back in New
+
+**Context.** A customer whose request was Resolved or Closed called in again; the bell rang but the customer stayed off the open views (Paige, 2026-12-18).
+
+**Decision.**
+1. **One rule decides "is this an intake"**: `intakeSkipReason` in `lib/service-intake-alerts.js`, used by the bell and the stage alike (partner Bill To, Came in by = Internal, nothing answered are not; the website call-me and booking are).
+2. On every path that rings the intake bell — Add to Service, New Estimate, New Job, the website call-me, online booking (at checkout start) — the estimate Lambda re-reads `Service_Stage__c` and sets New when it is blank, Resolved or Closed (`serviceStageForIntake`). **An open working stage is never moved** (Contact Attempt Made, In Progress, Waiting on…, Estimate Created, On Hold, New).
+3. A reopen (Resolved / Closed → New) clears `Service_Resolution__c` and `Service_Resolved_Date__c` in the same write (Tim, 2026-12-21); the old values are kept on the activity row.
+4. Describe-guarded and best-effort; never a reason to fail the request. A customer-page edit is not an intake and moves nothing. No backfill (Tim).

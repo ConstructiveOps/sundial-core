@@ -268,6 +268,42 @@ test("taxzones task: the handler routes { task: 'taxzones' } away from the Sales
   assert.equal(runsFor("taxzones").length, 1);
 });
 
+// D-099: the vendor list rides the same log under 'vendors'.
+test("vendors task: routed away from the Salesforce sync; one run row, ok or not; one pull, primary tenant only", async () => {
+  const r = await handler({ task: "vendors", tenant: "conops-demo" }); // Acumatica is mocked to answer 503
+  assert.deepEqual([r.task, r.tenant, r.status], ["vendors", "harmon", "error"]);
+  assert.match(r.error, /503/);
+  assert.equal(ctx.soql.length, 0);
+  assert.equal(runsFor("vendors").length, 1);
+  assert.equal(runsFor("vendors")[0].ok, false);
+});
+
+test("vendors task: after a 406 it stays away, says so in the log, and only a person can force it", async () => {
+  const { runVendorRefresh } = await import("./index.js");
+  const supabase = { from: (t) => new Q(t) };
+  let pulls = 0;
+  const pull = async () => { pulls++; throw new Error("Acumatica Vendor read failed: 406"); };
+  const now = Date.parse("2026-12-29T12:20:00Z");
+  ctx.tables.cache_sync_runs.push({ object: "taxzones", ok: false, error: "Acumatica Tax read failed: 406", started_at: "2026-12-29T12:00:00.000Z" });
+  const skipped = await runVendorRefresh(supabase, { task: "vendors", intervalMinutes: 1440, force: true }, { pull, now });
+  assert.deepEqual([skipped.status, pulls], ["skipped", 0]);
+  const row = runsFor("vendors")[0];
+  assert.deepEqual([row.ok, row.expected_interval_s], [false, 86400]);
+  assert.match(row.error, /^skipped:/);
+  assert.equal((await runVendorRefresh(supabase, { task: "vendors" }, { pull, now })).status, "skipped");
+  assert.equal(pulls, 0);
+  assert.equal((await runVendorRefresh(supabase, { task: "vendors", force: true }, { pull, now })).status, "error");
+  assert.equal(pulls, 1, "one try, no retry");
+});
+
+test("vendors task: a run log that cannot be read means no call to Acumatica", async () => {
+  const { runVendorRefresh } = await import("./index.js");
+  let pulls = 0;
+  const q = { select: () => q, in: () => q, order: () => q, limit: async () => ({ data: null, error: { message: "down" } }), insert: async () => ({ error: null }) };
+  const r = await runVendorRefresh({ from: () => q }, { task: "vendors", force: true }, { pull: async () => (pulls++, []) });
+  assert.deepEqual([r.status, pulls], ["error", 0]);
+});
+
 // --- Streaming (D-087 R0) ------------------------------------------------------
 // Records for the customer object: id n, the tenant given, modstamp minute n.
 const customers = (n, tenantOf = () => TENANT) =>

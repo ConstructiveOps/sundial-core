@@ -51,6 +51,7 @@ import { getSupabaseClient, getSupabaseConfig } from "../../lib/supabase.js";
 import { parentModstampPaths, incrementalWhere, readPath } from "../../lib/formula-parents.js";
 import { getAcumaticaEntity } from "../../lib/acumatica.js";
 import { pullAcumaticaTax, syncTaxTables, logNewZones } from "../../lib/tax-zones.js";
+import { pullAcumaticaVendors, syncVendorTable, vendorRefreshBlock } from "../../lib/acumatica-vendors.js";
 import { primaryTenantSlug } from "../../lib/tenant-guard.js";
 
 // --- Object allowlist / map (mirrors sundial-sf-query) ---------------------
@@ -833,6 +834,46 @@ export async function runTaxZoneRefresh(supabase, event = {}, deps = {}) {
   return { task: "taxzones", tenant, ...result };
 }
 
+// --- The vendor list (D-099) -----------------------------------------------
+// The PO form's vendor picker. Primary tenant only (D-078), whatever the event says. One try:
+// a failure is logged and tomorrow's run tries again. A manual run passes no intervalMinutes.
+export async function runVendorRefresh(supabase, event = {}, deps = {}) {
+  const started = deps.now ?? Date.now();
+  const tenant = primaryTenantSlug();
+  const intervalMinutes = Number(event?.intervalMinutes);
+  const scheduled = Number.isFinite(intervalMinutes) && intervalMinutes > 0;
+  let result;
+  try {
+    // Unreadable log = we cannot tell whether Acumatica just refused us, so we do not call it.
+    const { data: runs, error } = await supabase.from(SYNC_RUNS_TABLE).select("object, ok, error, started_at")
+      .in("object", ["taxzones", "vendors"]).order("started_at", { ascending: false }).limit(50);
+    if (error) throw new Error(`run log read: ${error.message}`);
+    const blocked = vendorRefreshBlock({ runs, scheduled, force: event?.force === true, now: started });
+    if (blocked) result = { status: "skipped", error: blocked };
+    else {
+      const raw = await (deps.pull ?? (() => pullAcumaticaVendors(getAcumaticaEntity)))();
+      result = { status: "ok", ...(await syncVendorTable({ supabase, tenant, raw })) };
+    }
+  } catch (e) {
+    result = { status: "error", error: e?.message || String(e) };
+  }
+  if (result.status !== "ok") console.error(`cache-sync vendors ${result.status}:`, result.error);
+  if (result.shortRead) console.warn("cache-sync vendors: the read held under 90% of the active vendors we have; none marked inactive.");
+  await recordRun(supabase, {
+    object: "vendors",
+    mode: "full",
+    started_at: new Date(started).toISOString(),
+    finished_at: new Date().toISOString(),
+    ok: result.status === "ok",
+    rows_upserted: result.vendors ?? 0,
+    watermark: null,
+    error: result.status === "ok" ? null : String(result.error).slice(0, 500),
+    expected_interval_s: scheduled ? Math.round(intervalMinutes * 60) : null,
+  });
+  console.log("cache-sync vendors:", JSON.stringify({ tenant, ...result }));
+  return { task: "vendors", tenant, ...result };
+}
+
 // --- handler ---------------------------------------------------------------
 // Suitable for an empty/scheduled EventBridge event (no input required). The two
 // D-079 rules pass { "objects": [...], "intervalMinutes": 5 | 30 }. For manual
@@ -874,6 +915,8 @@ export const handler = async (event) => {
   // charges can never drift from the ones Harmon remits. One cache_sync_runs row per run
   // (object 'taxzones'); the drift report goes to the log, never record data.
   if (event?.task === "taxzones") return runTaxZoneRefresh(supabase, event);
+  // THE VENDOR LIST (D-099): { "task": "vendors" }, daily, 20 minutes after the tax tables.
+  if (event?.task === "vendors") return runVendorRefresh(supabase, event);
 
   // Which objects to sync? { "object": "customer" } for one, { "objects": [...] } for a
   // list (the two EventBridge rules pass their tier's list — D-079), else all.

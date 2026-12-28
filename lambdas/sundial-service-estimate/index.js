@@ -826,6 +826,23 @@ export function createHandler(deps = {}) {
     }
   }
 
+  /**
+   * A line just hard-deleted in Salesforce: its cached copy goes too (2026-12-28). The sync only
+   * sees records that changed, never ones that are gone, so a stale flag left the row behind and
+   * the dashboard margin kept counting it. Best-effort: if the delete fails the row is flagged.
+   */
+  async function dropCachedLine(lineId, tenantId) {
+    try {
+      const supabase = await d.getSupabaseClient();
+      const { error } = await supabase.from(CACHE.line).delete().eq("sf_id", lineId).eq("client_sf_id", tenantId);
+      if (!error) return;
+      console.error(`cache line delete error (${CACHE.line}):`, error.message);
+    } catch (e) {
+      console.error(`cache line delete threw (${CACHE.line}):`, e?.message || String(e));
+    }
+    await markStale(CACHE.line, [lineId], tenantId);
+  }
+
   // --- activity tracker (best-effort; see lib/service-activity.js) ------------------
   async function act(ctx, entry) {
     return recordActivity(d.getSupabaseClient, {
@@ -1675,8 +1692,8 @@ export function createHandler(deps = {}) {
       } catch (e) {
         return sfError(cors, e, "line delete");
       }
+      await dropCachedLine(lineId, tenantId); // before the recompute: that can fail, the line is gone either way
       const { totals } = await recomputeAndStore(est, tenantId, { live: true });
-      await markStale(CACHE.line, [lineId], tenantId);
       await act(ctx, { event: EVENTS.LINE_REMOVED, recordType: "serviceline", recordSfId: lineId, estimateSfId: est.Id, jobSfId: est.Service_Job__c ?? null, details: { description: line.Description__c ?? null, quantity: line.Quantity__c ?? null, unitPrice: line.Unit_Price__c ?? null, total: totals.total } });
       return jsonResponse(200, cors, { success: true, id: lineId, totals: totals.fields });
     },
@@ -2575,7 +2592,7 @@ export function createHandler(deps = {}) {
   H.jobCardLink = stripeH.jobCardLink;
   H.jobCharge = stripeH.jobCharge;
   Object.assign(H, createAddressHandlers(d, { jsonResponse, bad }));
-  Object.assign(H, createLaborHandlers(d, { loadEstimate, loadLines, recomputeAndStore, act, markStale, jsonResponse, bad, notFound, sfError, CACHE, tenantSettings, fieldExists, estimateTotals, brandFor }));
+  Object.assign(H, createLaborHandlers(d, { loadEstimate, loadLines, recomputeAndStore, act, markStale, dropCachedLine, jsonResponse, bad, notFound, sfError, CACHE, tenantSettings, fieldExists, estimateTotals, brandFor }));
   // The customer's job report + receipt (D-072 amendment 10). Texting goes through the same
   // sender the board uses (lib/sms-send.js) so the text lands on the job's conversation.
   if (!d.sms) d.sms = createSmsSender({ getSecret: d.getSecret, getSupabaseClient: d.getSupabaseClient, sfQuery: d.sfQuery, now: d.now, ...(d.sendSms ? { sendSms: d.sendSms } : {}), ...(d.broadcast ? { broadcast: d.broadcast } : {}) });

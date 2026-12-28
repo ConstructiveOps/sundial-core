@@ -112,7 +112,7 @@ The `sundial-cache-sync` Lambda keeps the cache current. Three modes:
 
 **Neither sync mode ever removes a cache row, by construction.** Both are **upsert-only**, and a deleted Salesforce record simply stops appearing in the SOQL result — which is indistinguishable from "unchanged" to an upsert. There is no tombstone, and nothing subscribes to Salesforce delete events.
 
-A record deleted in Salesforce therefore lingers in the cache as a **ghost**: it stays in list and board views, and stays counted in the `total` a pager renders, until someone opens it and the read path 404s. Deleting the Salesforce record is *not* enough to make it disappear from the portal.
+A record deleted in Salesforce therefore lingers in the cache as a **ghost**: it stays in list and board views, and stays counted in the `total` a pager renders, until someone opens it and the read path 404s. Deleting the Salesforce record is *not* enough to make it disappear from the portal. (Since 2026-12-28 the estimate Lambda removes the cached row itself when it deletes an estimate line, `dropCachedLine`; a new hard delete of a cached object must do the same.)
 
 Two things follow, and both matter operationally:
 

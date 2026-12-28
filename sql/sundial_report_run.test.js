@@ -355,7 +355,7 @@ await insert("sundial_service_payment_cache", { sf_id: "RPX", client_sf_id: OTHE
 await rb("sundial_service_call_cache", { sf_id: "RSC1", name: "SC-1", sundial_service_job_sf_id: "RJ1", tech_sf_id: "RU2", visit_type: "Service", status: "Complete" });
 await rb("sundial_service_call_cache", { sf_id: "RSC2", name: "SC-2", visit_type: "Event", tech_sf_id: "RU2", status: "Scheduled" }); // an event: no job
 await rb("sundial_price_book_item_cache", { sf_id: "RPB1", name: "Panel", item_code: "PNL" });
-await rb("sundial_service_line_cache", { sf_id: "RL1", name: "Panel x2", estimate_sf_id: "RE1", price_book_item_sf_id: "RPB1", quantity: 2, unit_price: 100, line_total: 200 });
+await rb("sundial_service_line_cache", { sf_id: "RL1", name: "Panel x2", estimate_sf_id: "RE1", price_book_item_sf_id: "RPB1", quantity: 2, unit_price: 100, line_total: 200, covered_by_po_sf_id: "RPO1" });
 // D-094 (dashboards): a call on a solar project, the touch stamps, job comments, the Service
 // Club and marketing spend.
 await db.query(`update public.sundial_service_call_cache set sundial_solar_sf_id = 'RS2', lastmodifieddate = '2026-10-20T12:00:00Z' where sf_id = 'RSC1'`);
@@ -365,6 +365,7 @@ await rb("sundial_job_comment_activity", { sf_id: "RCM2", job_sf_id: "RJ1", crea
 await insert("sundial_job_comment_activity", { sf_id: "RCMX", client_sf_id: OTHER, job_sf_id: "RJ1", created_at: "2026-12-01T12:00:00Z" });
 await rb("sundial_service_plan_cache", { sf_id: "RSP1", name: "Gold Club" });
 await rb("sundial_membership_cache", { sf_id: "RM1", name: "MEM-1", sundial_customer_sf_id: "RC1", service_plan_sf_id: "RSP1", status: "Active", started_at: "2026-10-01T12:00:00Z" });
+await rb("sundial_po_cache", { sf_id: "RPO1", name: "PO-00001", service_job_sf_id: "RJ1", vendor_name: "Example Supply", status: "Synced", net_amount: 90 });
 await rb("sundial_marketing_spend", { sf_id: "RMS1", month: "2026-10-01", lead_source: "Google", amount: 1200 });
 
 const rbRun = (def, opts = {}) => run(def, { tenant: RB, ...opts });

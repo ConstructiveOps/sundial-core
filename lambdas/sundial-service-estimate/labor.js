@@ -31,6 +31,7 @@
 import { soqlEscapeString } from "../../lib/salesforce.js";
 import { jobWords } from "../../lib/job-noun.js";
 import { EVENTS } from "../../lib/service-activity.js";
+import { materialRule, poCounts } from "../../lib/service-material.js";
 import { LINE_SF_OBJECT, LINE_SELECT } from "./pricebook.js";
 import { JOB_SF_OBJECT } from "./fields.js";
 
@@ -151,10 +152,13 @@ export function laborLineFields(call, { hours, rate, estimateId, tenantId, sortO
  * handler loads. `lines` are the estimate's non-Removed lines; `calls` the laborRow()s of
  * every Complete call (billable or not — the tech was paid either way).
  */
-export function jobCosting({ lines = [], calls = [], totals = null, invoiceTotal = null, burdenPercent = null }) {
+export function jobCosting({ lines = [], calls = [], totals = null, invoiceTotal = null, burdenPercent = null, pos = [] }) {
   const live = lines.filter((l) => l.Stage__c !== "Removed");
   const qty = (l) => Number(l.Quantity__c) || 0;
-  const materialCost = cents(live.reduce((s, l) => s + qty(l) * (Number(l.Unit_Material_Cost__c) || 0), 0));
+  // Material (D-099): the POs that count + the lines no counting PO covers.
+  const rule = materialRule(pos);
+  const lineMaterial = live.reduce((s, l) => s + qty(l) * rule.unitMaterial(l.Covered_By_PO__c, l.Unit_Material_Cost__c), 0);
+  const materialCost = cents(lineMaterial + rule.poCost);
   // Labor PRICE-BOOK cost (a flat-rate labor item's internal cost) — never the Time lines,
   // whose cost is the tech's clock below (counting both would double it).
   const laborLineCost = cents(live.filter((l) => l.Source__c !== LABOR_SOURCE).reduce((s, l) => s + qty(l) * (Number(l.Unit_Labor_Cost__c) || 0), 0));
@@ -169,6 +173,9 @@ export function jobCosting({ lines = [], calls = [], totals = null, invoiceTotal
     revenue,
     revenueSource: invoiceTotal != null ? "invoice" : totals ? "estimate" : "none",
     materialCost,
+    lineMaterialCost: cents(lineMaterial),
+    poCost: rule.poCost,
+    purchaseOrders: pos.map((p) => ({ id: p.id, number: p.number, status: p.status, vendorName: p.vendorName, net: cents(p.net), counts: poCounts(p.status) })),
     laborLineCost,
     techLaborCost,
     techHours,
@@ -237,6 +244,22 @@ export function createLaborHandlers(d, h) {
           `AND Client__c = '${soqlEscapeString(tenantId)}' AND Source__c = '${LABOR_SOURCE}' ORDER BY Sort_Order__c NULLS LAST, CreatedDate`
       )) || []
     );
+  }
+  /** The job's purchase orders (D-099), live from Salesforce. */
+  async function loadPurchaseOrders(jobId, tenantId) {
+    const rows = await d.sfQuery(
+      `SELECT Id, Name, Status__c, Vendor_Name__c, Net_Amount__c FROM Sundial_PO__c WHERE Service_Job__c = '${soqlEscapeString(jobId)}' ` +
+        `AND Client__c = '${soqlEscapeString(tenantId)}' ORDER BY CreatedDate`
+    );
+    return (rows || []).map((r) => ({ id: r.Id, number: r.Name ?? null, status: r.Status__c ?? null, vendorName: r.Vendor_Name__c ?? null, net: r.Net_Amount__c == null ? null : Number(r.Net_Amount__c) }));
+  }
+  /** line id → its Covered By PO, for the estimate's covered lines (read only when a PO counts). */
+  async function loadCoverage(estimateId, tenantId) {
+    const rows = await d.sfQuery(
+      `SELECT Id, Covered_By_PO__c FROM ${LINE_SF_OBJECT} WHERE Estimate__c = '${soqlEscapeString(estimateId)}' ` +
+        `AND Client__c = '${soqlEscapeString(tenantId)}' AND Covered_By_PO__c != null`
+    );
+    return new Map((rows || []).map((r) => [r.Id, r.Covered_By_PO__c]));
   }
   const lineByCall = (lines) => new Map(lines.filter((l) => l.Added_By_Service_Call__c).map((l) => [l.Added_By_Service_Call__c, l]));
 
@@ -362,6 +385,18 @@ export function createLaborHandlers(d, h) {
       const est = job.Estimate__c ? await h.loadEstimate(job.Estimate__c, tenantId) : null;
       const [calls, lines, burdenPercent] = await Promise.all([loadCompletedCalls(job.Id, tenantId), est && h.loadLines ? h.loadLines(est.Id, tenantId) : [], burdenPercentFor(tenantId)]);
       const rows = calls.map((c) => laborRow(c, null, { burdenPercent }));
+      // The purchase orders are read by the JOB, so they count with or without an estimate. A
+      // failed read is an error, never a cost that is silently too low (D-099).
+      let pos;
+      try {
+        pos = await loadPurchaseOrders(job.Id, tenantId);
+        if (est && pos.some((p) => poCounts(p.status))) {
+          const coveredBy = await loadCoverage(est.Id, tenantId);
+          for (const l of lines) l.Covered_By_PO__c = coveredBy.get(l.Id) ?? null;
+        }
+      } catch (err) {
+        return sfError(cors, err, "purchase order read");
+      }
       const totals = est && h.estimateTotals ? await h.estimateTotals(est, lines, { tenantId }) : null;
       // The live invoice's total is the revenue once issued; the estimate's total before.
       let invoiceTotal = null;
@@ -371,7 +406,7 @@ export function createLaborHandlers(d, h) {
       } catch (e) {
         console.error("costing: invoice read failed:", e?.message || e);
       }
-      const costing = jobCosting({ lines, calls: rows, totals, invoiceTotal, burdenPercent });
+      const costing = jobCosting({ lines, calls: rows, totals, invoiceTotal, burdenPercent, pos });
       if (!(await hasCostRate())) costing.warnings.unshift(`${USER_SF_OBJECT} has no ${COST_RATE_FIELD} yet — add it in Setup to cost the techs' hours.`);
       return jsonResponse(200, cors, { jobId: job.Id, jobNumber: job.Name ?? null, estimateId: est?.Id ?? null, ...costing });
     },

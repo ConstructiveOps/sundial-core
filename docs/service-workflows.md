@@ -432,8 +432,8 @@ creates it in Acumatica and the PO number lands back on the work order.
 > **Corrected 2026-12-28.** This section used to say the Acumatica PO push shipped in Phase 1.
 > It did not: the only PO writer is the commission engine (D-057).
 
-**Built so far: the foundation only** (fields, cache, access, cost gate). There is no route and
-nothing is sent. The model, the two statuses, the cost rule and the push design are **D-099**. In short:
+**Built so far: the foundation and the cost rule** (`lib/service-material.js`, used by the job
+costing card and the dashboard margin). There is no route yet and nothing is sent. The model, the two statuses, the cost rule and the push design are **D-099**. In short:
 
 - `Status__c` is the PO's life and alone decides cost. `Push_Status__c` is how the last exchange
   with Acumatica went and never decides cost.

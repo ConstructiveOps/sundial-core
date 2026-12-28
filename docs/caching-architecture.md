@@ -28,7 +28,8 @@ Each Sundial custom object has a corresponding cache table in the client's Supab
 - `sundial_service_cache`
 - `sundial_service_visit_cache`
 - `sundial_po_cache`
-- `sundial_po_credit_cache`
+- `sundial_po_line_cache` (D-099)
+- `sundial_po_credit_cache` (exists, never filled: the object has no `Client__c`)
 - `asset_cache` (for installed systems)
 
 Each cache table includes:
@@ -482,7 +483,7 @@ stopped covering.
 | Rule | Rate | Objects | Healthy bar |
 |---|---|---|---|
 | `sundial-cache-sync-incremental` | 5 min | customer, solar, job, estimate, servicecall, serviceinvoice | 15 min |
-| `sundial-cache-sync-incremental-cold` | 30 min | roofing, po, user, pricebookitem, serviceline, servicepayment, serviceplan, membership, dealer | 90 min |
+| `sundial-cache-sync-incremental-cold` | 30 min | roofing, po, po_line, user, pricebookitem, serviceline, servicepayment, serviceplan, membership, dealer | 90 min |
 
 Each rule passes `{ "objects": [...], "intervalMinutes": N }`; the interval rides on the
 run row, so each object is judged by its own schedule. **Pause the hot rule during a full

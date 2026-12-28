@@ -291,7 +291,7 @@ hierarchy field.
 | `Sundial_Customer__c` | `Client__c` only | `Client__c` **and `Dealer__c` = my dealer** | `Client__c` **and `Sales_Rep__c` = me** | deny |
 | `Sundial_Solar__c` | `Client__c` only | same | same | deny |
 | `Sundial_Roofing__c` | `Client__c` only | **deny** (module gate, `salesScopes: false`) | **deny** | deny |
-| `Sundial_Commercial__c`, `Sundial_PO__c`, `Sundial_PO_Credit__c`, service objects | `Client__c` only | **deny** | **deny** | deny |
+| `Sundial_Commercial__c`, `Sundial_PO__c`, `Sundial_PO_Line__c`, `Sundial_PO_Credit__c`, service objects | `Client__c` only | **deny** | **deny** | deny |
 | `Sundial_User__c` | `Client__c` only | §3.5 union — **not** `rowFilter()`, which refuses this object (`lib/access.js:477`) | §3.5 | deny |
 
 - **`own` keys on `Sales_Rep__c`** — a Lookup to `Sundial_User__c`, compared against the caller's

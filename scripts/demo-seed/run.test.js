@@ -130,7 +130,7 @@ test("(c) isolation: only the demo tenant is written, nothing forbidden, nothing
   }
   // Every update went to a record this run created.
   for (const u of w.org.calls.updates) assert.ok(createdIds.has(u.id), `updated ${u.id}, which this run did not create`);
-  for (const o of FORBIDDEN_OBJECTS) assert.equal(w.org.all(o).length, 0);
+  for (const o of FORBIDDEN_OBJECTS) assert.equal(w.org.records.get(o)?.size ?? 0, 0, o); // some are newer than probe.json
   // Exactly the demo-owned picklists received new values, and only the agreed names.
   const allowed = new Set(Object.entries(DEMO_OWNED_PICKLISTS).flatMap(([o, fs]) => fs.map((f) => `${o}.${f}`)));
   const names = new Set(["Constructive Solar", "Saguaro Ridge Solar", "Copperline Energy", "Third-Party Dealer", "Sam Whitaker", "Elena Marsh", "Tyler Brooks", "Nadia Flores", "Jordan Reyes", "Casey Tran"]);

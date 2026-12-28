@@ -90,7 +90,7 @@ import {
   DENY,
   TENANT_ACCESS_LEVELS,
 } from "../../lib/access.js";
-import { COST_FIELDS, COSTING_READ, stripCost } from "../../lib/cost-gate.js";
+import { COST_FIELDS, COSTING_READ, COSTING_FORBIDDEN, isCostKey, stripCost } from "../../lib/cost-gate.js";
 import { buildIdChunkQueries } from "../../lib/soql-budget.js";
 // FIELD MANIFEST (D-064 Phase 4, §4.3/§4.4). Imported at module scope on purpose: the
 // loader validates every manifest at import and THROWS, so a broken or missing manifest
@@ -112,6 +112,8 @@ const OBJECT_ALLOWLIST = {
   },
   roofing: { sfObject: "Sundial_Roofing__c", cacheTable: "sundial_roofing_cache" },
   po: { sfObject: "Sundial_PO__c", cacheTable: "sundial_po_cache" },
+  // D-099. Sundial_PO_Credit__c is not here: it has no Client__c, so it cannot be read by tenant.
+  po_line: { sfObject: "Sundial_PO_Line__c", cacheTable: "sundial_po_line_cache" },
   user: { sfObject: "Sundial_User__c", cacheTable: "sundial_user_cache" },
   // Phase 2 Service Operations (D-072 - the seven-object model; supersedes the
   // D-065 four). Inert until the objects exist in the org and the
@@ -177,6 +179,7 @@ export const CREATED_DATE_SOURCE = {
   customer: ["Sunbase_Last_Updated__c", "Sunbase_Created_Date__c", "CreatedDate"],
   roofing: ["CreatedDate"],
   po: ["CreatedDate"],
+  po_line: ["CreatedDate"],
   user: ["CreatedDate"],
   estimate: ["CreatedDate"],
   job: ["CreatedDate"],
@@ -272,6 +275,8 @@ const PARENT_FILTER = {
   job: { sfField: "Sundial_Customer__c", cacheColumn: "sundial_customer_sf_id" },
   servicecall: { sfField: "Sundial_Service_Job__c", cacheColumn: "sundial_service_job_sf_id" },
   serviceline: { sfField: "Estimate__c", cacheColumn: "estimate_sf_id" },
+  po: { sfField: "Service_Job__c", cacheColumn: "service_job_sf_id" }, // D-099: a work order's POs
+  po_line: { sfField: "Sundial_PO__c", cacheColumn: "sundial_po_sf_id" },
   serviceinvoice: { sfField: "Service_Job__c", cacheColumn: "service_job_sf_id" },
   servicepayment: { sfField: "Service_Job__c", cacheColumn: "service_job_sf_id" },
   membership: { sfField: "Sundial_Customer__c", cacheColumn: "sundial_customer_sf_id" }, // D-073
@@ -860,6 +865,20 @@ export function hideCost(objectKey, response, seesCost) {
     if (Array.isArray(body.records)) body.records = body.records.map((r) => stripCost(objectKey, r));
   }
   return { ...response, body: JSON.stringify(body) };
+}
+
+/**
+ * The cost column a list request filters or sorts by, or null (D-099). Hiding the column is
+ * not enough: "?field=Total_Amount__c&value=450" answers yes or no, and a sort ranks the rows,
+ * so a caller without service.costing.read may not use one at all.
+ */
+export function costFilterKey(objectKey, qs = {}, multi = {}) {
+  const asked = [qs.field, String(qs.sort ?? "").trim().split(":")[0]];
+  for (const k of [...Object.keys(qs), ...Object.keys(multi)]) {
+    const m = /^(?:f|not)\[(.+)\]$/.exec(k);
+    if (m) asked.push(m[1]);
+  }
+  return asked.find((k) => isCostKey(objectKey, k)) ?? null;
 }
 
 // --- SINGLE-RECORD read ----------------------------------------------------
@@ -2478,7 +2497,12 @@ async function handleRequest({ event, method, headers, cors, timer, store }) {
     }
     // Repeated keys (f[stage]=A&f[stage]=B) survive ONLY in the multi-value map —
     // see caller-filters.js readMulti.
-    return hideCost(objectKey, await handleListRead({ ...shared, qs, multi: readMulti(event, qs) }), seesCost);
+    const multi = readMulti(event, qs);
+    const costKey = seesCost ? null : costFilterKey(objectKey, qs, event.multiValueQueryStringParameters || {});
+    if (costKey) {
+      return jsonResponse(403, cors, { error: "forbidden", code: COSTING_FORBIDDEN, field: costKey, message: "Only an Admin or Executive can filter or sort by a cost." });
+    }
+    return hideCost(objectKey, await handleListRead({ ...shared, qs, multi }), seesCost);
   } catch (err) {
     // Cut off by the deadline already: the browser has its 503 and the line is written.
     // This is old work finishing late (possibly during a later request) — say nothing.

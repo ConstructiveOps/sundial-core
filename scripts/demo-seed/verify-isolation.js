@@ -65,7 +65,7 @@ export const KNOWN_OBJECTS = Object.freeze([
   "Sundial_User__c", "Sundial_Dealer__c", "Sundial_Customer__c", "Sundial_Solar__c", "Sundial_Roofing__c",
   "Sundial_Commercial__c", "Sundial_Estimate__c", "Sundial_Service_Job__c", "Sundial_Service_Call__c",
   "Sundial_Service_Line__c", "Sundial_Price_Book_Item__c", "Sundial_Service_Invoice__c", "Sundial_Service_Payment__c",
-  "Sundial_Service_Plan__c", "Sundial_Membership__c", "Sundial_Tech_Day__c", "Sundial_PO__c",
+  "Sundial_Service_Plan__c", "Sundial_Membership__c", "Sundial_Tech_Day__c", "Sundial_PO__c", "Sundial_PO_Line__c",
 ]);
 const SUNDIAL_OBJECT_RE = /^Sundial_\w+__c$/;
 const MAX_DESCRIBED_OBJECTS = 40;
@@ -82,6 +82,7 @@ export const CACHE_OBJECTS = Object.freeze({
   customer: { sfObject: "Sundial_Customer__c", cacheTable: "sundial_customer_cache" },
   roofing: { sfObject: "Sundial_Roofing__c", cacheTable: "sundial_roofing_cache" },
   po: { sfObject: "Sundial_PO__c", cacheTable: "sundial_po_cache" },
+  po_line: { sfObject: "Sundial_PO_Line__c", cacheTable: "sundial_po_line_cache" },
   user: { sfObject: "Sundial_User__c", cacheTable: "sundial_user_cache" },
   estimate: { sfObject: "Sundial_Estimate__c", cacheTable: "sundial_estimate_cache" },
   job: { sfObject: "Sundial_Service_Job__c", cacheTable: "sundial_service_job_cache" },

@@ -41,12 +41,15 @@ export const SEEDED_OBJECTS = Object.freeze(Object.values(OBJ));
 /**
  * Objects the seed must NEVER write:
  *  - Sundial_Commercial__c has no Client__c, so a record there cannot be tenant-stamped.
- *  - Sundial_PO__c mirrors Acumatica purchase orders; the demo has no Acumatica.
+ *  - Sundial_PO__c and its lines and credits mirror Acumatica purchase orders; the demo has
+ *    no Acumatica.
  *  - The Service Club objects: the demo has no Service Club.
  */
 export const FORBIDDEN_OBJECTS = Object.freeze([
   "Sundial_Commercial__c",
   "Sundial_PO__c",
+  "Sundial_PO_Line__c",
+  "Sundial_PO_Credit__c",
   "Sundial_Service_Plan__c",
   "Sundial_Membership__c",
 ]);

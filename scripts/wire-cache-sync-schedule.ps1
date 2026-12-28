@@ -2,7 +2,7 @@
 .SYNOPSIS
     Puts sundial-cache-sync on a schedule (D-079): two EventBridge rules, one per tier.
       sundial-cache-sync-incremental       rate(5 minutes)   customer, solar, job, estimate, servicecall, serviceinvoice
-      sundial-cache-sync-incremental-cold  rate(30 minutes)  roofing, po, user, pricebookitem, serviceline, servicepayment, serviceplan, membership, dealer
+      sundial-cache-sync-incremental-cold  rate(30 minutes)  roofing, po, po_line, user, pricebookitem, serviceline, servicepayment, serviceplan, membership, dealer
     Each rule passes its own input: { "objects": [...], "intervalMinutes": 5 | 30 }.
     The Lambda records the interval on every cache_sync_runs row, and sundial-sf-query
     judges each object by ITS OWN schedule (healthy = last ok run within 3 x interval),
@@ -48,7 +48,7 @@ $Tiers = @(
     @{ Rule = "sundial-cache-sync-incremental";      Rate = "rate(5 minutes)";  Minutes = 5;
        Objects = @("customer", "solar", "job", "estimate", "servicecall", "serviceinvoice") },
     @{ Rule = "sundial-cache-sync-incremental-cold"; Rate = "rate(30 minutes)"; Minutes = 30;
-       Objects = @("roofing", "po", "user", "pricebookitem", "serviceline", "servicepayment", "serviceplan", "membership", "dealer") }
+       Objects = @("roofing", "po", "po_line", "user", "pricebookitem", "serviceline", "servicepayment", "serviceplan", "membership", "dealer") }
 )
 
 # JSON with commas cannot go through the AWS CLI's shorthand syntax from PowerShell;

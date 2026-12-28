@@ -64,6 +64,7 @@ const KNOWN_CACHE_TABLES = [
   "sundial_solar_cache",
   "sundial_roofing_cache",
   "sundial_po_cache",
+  "sundial_po_line_cache",
   "sundial_user_cache",
 ];
 

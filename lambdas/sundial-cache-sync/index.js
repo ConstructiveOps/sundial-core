@@ -62,6 +62,8 @@ export const OBJECT_ALLOWLIST = {
   },
   roofing: { sfObject: "Sundial_Roofing__c", cacheTable: "sundial_roofing_cache" },
   po: { sfObject: "Sundial_PO__c", cacheTable: "sundial_po_cache" },
+  // D-099. Sundial_PO_Credit__c is not here: it has no Client__c, so it cannot be read by tenant.
+  po_line: { sfObject: "Sundial_PO_Line__c", cacheTable: "sundial_po_line_cache" },
   user: { sfObject: "Sundial_User__c", cacheTable: "sundial_user_cache" },
   // Phase 2 Service Operations (D-072 - the seven-object model; supersedes the
   // D-065 four). Inert until the objects exist in the org and the
@@ -128,6 +130,7 @@ const CREATED_DATE_SOURCE = {
   customer: ["Sunbase_Last_Updated__c", "Sunbase_Created_Date__c", "CreatedDate"],
   roofing: ["CreatedDate"],
   po: ["CreatedDate"],
+  po_line: ["CreatedDate"],
   user: ["CreatedDate"],
   estimate: ["CreatedDate"],
   job: ["CreatedDate"],

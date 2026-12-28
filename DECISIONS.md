@@ -4376,3 +4376,48 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 - `CHANGE_REQUEST_REVIEWERS` lives on two Lambdas (`sundial-notify` enforces, `sundial-auth-proxy` reports).
 - On 2026-12-21 the `sfsolproj` lifecycle rule `archive-old-files` (prefix `SUNDIAL/`, 365 days) was changed from `GLACIER` to `GLACIER_IR` (Glacier Instant Retrieval), so files older than a year stay openable by link.
 - The bucket policy was narrowed the same day from public `s3:List*` + `s3:Get*` to public `s3:GetObject` on objects only: anonymous listing is refused, a file still opens by its link, which Tim wants. The KMS encryption of request pictures stays: without it, their plain links would open too.
+
+## D-099 (2026-12-28): service purchase orders — the data model, what a PO costs, and how it will reach Acumatica
+
+**Context.** Harmon's service office buys material per work order and types each PO into Acumatica by hand. The office will write the PO on the work order; Sundial will create it in Acumatica so AP can bill against it, and its cost will show on the work order. Agreed with Harmon: service only; the Acumatica PO is tied to no customer or project; it carries the work order number as text; it must post to the right GL account and exist before the bill arrives. Tim approved the plan on 2026-12-28, to be built in phases. **Phase 1 (this entry's date) is the foundation only: no route, no push, no Acumatica call.**
+
+**Correction.** D-065 and `docs/service-workflows.md` §7.5 said a general Acumatica PO push shipped in Phase 1. It did not: the only PO writer is the commission engine (D-057). `Sundial_PO__c` had also never held a row, and its `Client__c` pointed at `Sundial_User__c`, so it could not be isolated by tenant.
+
+**Decision — the data** (`salesforce/service-po-2026-12/`, `sql/2026-12-28_service_po.sql`).
+1. `Sundial_PO__c.Client__c` was deleted and recreated as a required lookup to `Sundial_Tenant__c`; `Linked_Service_Ticket__c` (the retired `Sundial_Service__c`) was deleted and `Service_Job__c` replaces it. Done with zero PO and zero credit rows.
+2. The vendor is `Vendor_ID__c` / `Vendor_Name__c`, Acumatica's own. **The old `Vendor__c` (Account) lookup stays in the org, unused**: nothing reads or writes it.
+3. Lines are `Sundial_PO_Line__c` (master-detail), not JSON. `Sundial_Service_Line__c.Covered_By_PO__c` says which PO buys a line's material.
+4. `Acumatica_PO_Id__c` (the order number) is unique.
+
+**Decision — two statuses, and only one drives cost.**
+
+| | `Status__c` | `Push_Status__c` |
+|---|---|---|
+| Says | where the PO is in its life | how the last exchange with Acumatica went |
+| Values | Draft (being written) · Pending Sync (submitted and locked, no order number confirmed yet) · Synced (exists in Acumatica) · Received / Closed (Acumatica's own progress) · Cancelled. `Paid` is not used for service POs | Not Sent · Sending · Sent · Failed (clearly refused: `Status__c` returns to Draft, may be sent again) · Needs Check (no clear answer: it may exist) · Changed in Acumatica (the live PO differs from what we sent) |
+| Drives cost | **Yes, alone** | **Never** |
+
+5. **A PO counts as cost when `Status__c` is Synced, Received, Paid or Closed.** Draft, Pending Sync and Cancelled cost zero. A Needs Check PO is therefore not in the cost until a person settles it; the screen must say so.
+6. **What it costs is `Net_Amount__c`** = `Total_Amount__c` less the credits. A refresh writes Acumatica's live total into `Total_Amount__c`, so a change made there is the cost here; `Pushed_Amount__c` keeps what we sent.
+7. **A PO canceled in Acumatica costs zero**: the refresh sets `Status__c` = Cancelled, and its credits stop counting with it.
+
+**Decision — the material rule.** *Material cost of a work order = the net amount of its POs that count + the material cost of the lines no counting PO covers.*
+8. **A PO that covers no line still counts** (an extra purchase nobody quoted).
+9. A line covered by a PO that does not count (a draft, a canceled one) keeps its own material cost. Otherwise ticking a line on a draft, or canceling the PO, would make the material free.
+10. Worked example (invented numbers): $1,500 revenue; a $400 material line; $200 labor; a $450 PO covering that line; a $60 PO covering nothing → material $510, cost $710, margin 52.7%. Adding the POs on top of the lines would give $1,110 and 26.0%.
+11. **The job costing card (`labor.js` `jobCosting`) and the D-094 gross margin will share this material rule and nothing else. Their labor rules stay as they are.** Built in Phase 2 as one function both call.
+
+**Decision — who.**
+12. `service.po.write` = tenant scope AND Admin / Executive. D-072 amendment 13 keeps cost from Managers, and a PO is all cost; changing that is Harmon's call.
+13. Every amount on a PO, a line and a credit is in `lib/cost-gate.js`: removed from generic reads and gated in reports without `service.costing.read`. Such a caller may not filter or sort by one either (`403 COSTING_FORBIDDEN`; this now covers the price book and service lines too): a hidden column that can be filtered on still gives its value away.
+14. **The generic routes never write a PO, a line or a credit** (`400 PO_READ_ONLY`, every level), nor `Covered_By_PO__c`. Credits are not cached or listed: `Sundial_PO_Credit__c` has no `Client__c`.
+
+**Decision — the push (Phases 2 and 3, not built).**
+15. Its own Lambda, `sundial-service-po`: the estimate Lambda serves public pages and Stripe webhooks and gets no Acumatica write access. It invokes itself in the background with AWS retries off. No SQS: it may deliver twice, which is the one thing a PO must not do.
+16. **Never two orders for one PO.** Under a record lock: stop if an order number is stored; check the vendor live; save Sending and a ledger row (`sundial_service_po_attempts`) before the PUT; one PUT with a timeout; save the order number at once; re-read and verify account, subaccount, tax category and total. The subaccount is sent explicitly, because an item's default may be another department's. A unique index refuses a second attempt while one is unsettled.
+17. **A lost response is Needs Check, never a retry.** Our PO number goes in VendorRef and is looked up by exact match (never by description). One match is adopted; several stop for a person; none needs a 10-minute wait and a person's confirmation before it may be sent again. Only a clear refusal allows an ordinary retry.
+18. **After sending, the PO is read-only in Sundial for v1.** It is changed or canceled in Acumatica and refreshed.
+19. `SERVICE_PO_GATE = { enabled: false }`, a constant pinned by a test, opened only by a reviewed change after a hand-proof Tim approves. Whether that proof starts in a sandbox is settled before Phase 3.
+20. Acumatica is a single-credential integration (D-078): `integrationEnabled("acumatica", slug)` before any call. conops-demo can never reach it.
+
+**Consequences.** `Sundial_PO__c` is now a tenant object, so the demo isolation check reads POs and their lines as tenant rows. The demo seed may not write any of the three PO objects.

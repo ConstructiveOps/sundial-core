@@ -1220,7 +1220,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('servicepayment', 'sundial_service_payment_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('servicepayment', 'sundial_service_payment_cache', 'sf_id', 'text', null, false, false);
 
--- sundial_service_line_cache (Sundial_Service_Line__c) — 24 column(s)
+-- sundial_service_line_cache (Sundial_Service_Line__c) — 25 column(s)
 insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
   ('serviceline', 'sundial_service_line_cache', 'name', 'text', null, true, false),
   ('serviceline', 'sundial_service_line_cache', 'estimate_sf_id', 'text', null, true, false),
@@ -1244,6 +1244,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('serviceline', 'sundial_service_line_cache', 'added_by_service_call_sf_id', 'text', null, true, false),
   ('serviceline', 'sundial_service_line_cache', 'hcp_id', 'text', null, true, false),
   ('serviceline', 'sundial_service_line_cache', 'tax_category', 'text', null, true, false),
+  ('serviceline', 'sundial_service_line_cache', 'covered_by_po_sf_id', 'text', null, true, false),
   ('serviceline', 'sundial_service_line_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('serviceline', 'sundial_service_line_cache', 'sf_id', 'text', null, false, false);
 
@@ -1274,7 +1275,7 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('pricebookitem', 'sundial_price_book_item_cache', 'created_date', 'timestamp with time zone', null, true, false),
   ('pricebookitem', 'sundial_price_book_item_cache', 'sf_id', 'text', null, false, false);
 
--- sundial_po_cache (Sundial_PO__c) — 24 column(s)
+-- sundial_po_cache (Sundial_PO__c) — 34 column(s)
 insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
   ('po', 'sundial_po_cache', 'ownerid_sf_id', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'isdeleted', 'boolean', null, false, false),
@@ -1289,17 +1290,41 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
   ('po', 'sundial_po_cache', 'lastreferenceddate', 'timestamp with time zone', null, false, false),
   ('po', 'sundial_po_cache', 'linked_solar_project_sf_id', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'linked_commercial_project_sf_id', 'text', null, true, false),
-  ('po', 'sundial_po_cache', 'linked_service_ticket_sf_id', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'acumatica_po_id', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'po_date', 'date', null, true, false),
-  ('po', 'sundial_po_cache', 'total_amount', 'numeric', null, true, false),
+  ('po', 'sundial_po_cache', 'total_amount', 'numeric', 'service.costing.read', true, false),
   ('po', 'sundial_po_cache', 'status', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'custom_acumatica_field', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'created_by_user_sf_id', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'notes', 'text', null, true, true),
-  ('po', 'sundial_po_cache', 'total_credits_amount', 'numeric', null, true, false),
-  ('po', 'sundial_po_cache', 'net_amount', 'numeric', null, true, false),
+  ('po', 'sundial_po_cache', 'total_credits_amount', 'numeric', 'service.costing.read', true, false),
+  ('po', 'sundial_po_cache', 'net_amount', 'numeric', 'service.costing.read', true, false),
+  ('po', 'sundial_po_cache', 'acumatica_po_guid', 'text', null, true, false),
+  ('po', 'sundial_po_cache', 'acumatica_status', 'text', null, true, false),
+  ('po', 'sundial_po_cache', 'acumatica_synced_at', 'timestamp with time zone', null, true, false),
+  ('po', 'sundial_po_cache', 'acumatica_total', 'numeric', 'service.costing.read', true, false),
+  ('po', 'sundial_po_cache', 'push_attempted_at', 'timestamp with time zone', null, true, false),
+  ('po', 'sundial_po_cache', 'push_error', 'text', null, true, true),
+  ('po', 'sundial_po_cache', 'push_status', 'text', null, true, false),
+  ('po', 'sundial_po_cache', 'pushed_amount', 'numeric', 'service.costing.read', true, false),
+  ('po', 'sundial_po_cache', 'service_job_sf_id', 'text', null, true, false),
+  ('po', 'sundial_po_cache', 'vendor_id', 'text', null, true, false),
+  ('po', 'sundial_po_cache', 'vendor_name', 'text', null, true, false),
   ('po', 'sundial_po_cache', 'sf_id', 'text', null, false, false);
+
+-- sundial_po_line_cache (Sundial_PO_Line__c) — 11 column(s)
+insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
+  ('po_line', 'sundial_po_line_cache', 'name', 'text', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'sundial_po_sf_id', 'text', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'acumatica_line_guid', 'text', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'description', 'text', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'item_code', 'text', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'quantity', 'numeric', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'sort_order', 'numeric', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'unit_cost', 'numeric', 'service.costing.read', true, false),
+  ('po_line', 'sundial_po_line_cache', 'line_total', 'numeric', 'service.costing.read', true, false),
+  ('po_line', 'sundial_po_line_cache', 'created_date', 'timestamp with time zone', null, true, false),
+  ('po_line', 'sundial_po_line_cache', 'sf_id', 'text', null, false, false);
 
 -- sundial_user_cache (Sundial_User__c) — 30 column(s)
 insert into public.sundial_report_catalog (object_key, table_name, column_name, data_type, gate, reportable, long_text) values
@@ -1446,5 +1471,5 @@ insert into public.sundial_report_catalog (object_key, table_name, column_name, 
 
 commit;
 
--- 1364 column(s) in all. Check (must be 1364):
+-- 1386 column(s) in all. Check (must be 1386):
 select count(*) as catalog_rows from public.sundial_report_catalog;

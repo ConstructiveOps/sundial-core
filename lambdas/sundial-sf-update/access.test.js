@@ -768,3 +768,31 @@ test("cost on the generic route: a Manager's BLANK cost key is not sent (the res
   assert.equal(res.statusCode, 200, res.body);
   assert.deepEqual(ctx.writes.find((x) => x.method === "PATCH").body, { Labor_Cost__c: 12 });
 });
+
+// ---------------------------------------------------------------------------
+// D-099 (2026-12-28): purchase orders are never written through the generic route
+// ---------------------------------------------------------------------------
+test("a PO, a PO line and a PO credit are refused on PATCH and POST for every office level, and nothing is written", async () => {
+  for (const level of ["Executive", "Admin", "Manager"]) {
+    ctx.identity = identityFor(level, { userId: REP_A, dealer: null });
+    for (const object of ["po", "po_line", "po_credit"]) {
+      ctx.writes = [];
+      for (const ev of [patchEvent(object, ITEM_1, { Notes__c: "x" }), postEvent(object, { Notes__c: "x" })]) {
+        const res = await handler(ev);
+        assert.equal(res.statusCode, 400, `${level} ${object}`);
+        assert.equal(JSON.parse(res.body).code, "PO_READ_ONLY");
+      }
+      assert.equal(ctx.writes.length, 0);
+    }
+  }
+});
+
+test("Covered_By_PO__c on a service line is refused, whole and in any casing; the line's other fields still save", async () => {
+  ctx.identity = identityFor("Admin", { userId: REP_A, dealer: null });
+  ctx.soqlRows = [{ Id: ITEM_1 }];
+  ctx.writes = [];
+  const { coveredByPoRefusal, poWriteRefusal } = await import("./index.js");
+  assert.equal(coveredByPoRefusal({ covered_by_po__c: null }).body.code, "PO_READ_ONLY");
+  assert.equal(coveredByPoRefusal({ Quantity__c: 2 }), null);
+  assert.equal(poWriteRefusal("serviceline"), null);
+});

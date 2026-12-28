@@ -141,7 +141,7 @@ Legend: **[MUST]** = day-one or the module fails · **[WANT]** = strongly reques
 7. **Visit completion gate + append-only stamped notes + manager-only time corrections** go into the PWA spec. Notes = child records (or structured JSON), never one mutable text blob.
 8. **AI invoice summary** (tech notes → customer paragraph, office-editable) — flag as Phase 2 stretch or first add-on service; Harmon explicitly wants it.
 9. **Tax-by-city** from per-tenant rate table at invoice build.
-10. **PO-from-ticket** is cheap and high-value: `Sundial_PO__c` already has `Linked_Service_Ticket__c` and the Acumatica PO push exists from Phase 1. Beth's double-entry pain disappears almost for free.
+10. **PO-from-ticket** is high-value: it ends Beth's double entry. *(Corrected 2026-12-28: this said the Acumatica PO push existed from Phase 1. Only the commission PO engine did; the service push is its own build, D-099.)*
 11. **Twilio becomes a Phase 2 prerequisite** (4th blocker alongside FullCalendar/Stripe/HCP export): on-my-way texts, schedule notifications, estimate reminders. Email fallback via SES until provisioned.
 12. **SiteCapture**: D-013's "no API" premise is stale — plan upgraded. Keep integration out of core scope but design ticket file/checklist surfaces so the deep-link lands day one and the API integration can bolt on.
 

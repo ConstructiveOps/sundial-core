@@ -57,6 +57,7 @@ const SF_OBJECTS = [
   "Sundial_Membership__c",
   "Sundial_Tech_Day__c",
   "Sundial_PO__c",
+  "Sundial_PO_Line__c",
 ];
 
 // Supabase tables the demo seed may read or write. Reported as column names only.

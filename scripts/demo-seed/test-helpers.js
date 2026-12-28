@@ -6,9 +6,34 @@ import { fileURLToPath } from "node:url";
 import { schemaFromProbe } from "./schema.js";
 import { buildPlan } from "./plan.js";
 import { preflightPlan } from "./preflight.js";
+import { OBJECTS as SERVICE_PO_FIELDS, DELETED as SERVICE_PO_DELETED } from "../../salesforce/service-po-2026-12/generate.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PROBE_PATH = resolve(HERE, "..", "..", "migration", "demo", "probe.json");
+
+/**
+ * probe.json was captured before D-099 (2026-12-28). This brings its purchase orders up to the
+ * deployed package, from the package's own field list: Client__c → Sundial_Tenant__c, the ticket
+ * link gone, the new fields, and Sundial_PO_Line__c.
+ */
+export function withServicePo(probe) {
+  const sf = probe.salesforce;
+  const TYPE = { text: "string", textarea: "textarea", datetime: "datetime", currency: "currency", number: "double", picklist: "picklist", lookup: "reference", master: "reference", formula: "currency" };
+  const fieldOf = (f) => ({
+    label: f.label, type: TYPE[f.kind], createable: f.kind !== "formula", updateable: f.kind !== "formula" && f.kind !== "master",
+    required: f.required === true || f.kind === "master", ...(f.to ? { referenceTo: [f.to], length: 18 } : {}), ...(f.length ? { length: f.length } : {}),
+  });
+  if (!sf.Sundial_PO_Line__c) {
+    const system = Object.fromEntries(Object.entries(sf.Sundial_PO__c.fields).filter(([n]) => !n.endsWith("__c") && n !== "OwnerId"));
+    sf.Sundial_PO_Line__c = { ...sf.Sundial_PO__c, label: "PO Line", fields: system };
+  }
+  for (const gone of SERVICE_PO_DELETED) {
+    const [object, field] = gone.split(".");
+    delete sf[object].fields[field];
+  }
+  for (const [object, fields] of Object.entries(SERVICE_PO_FIELDS)) for (const f of fields) sf[object].fields[f.api] = fieldOf(f);
+  return probe;
+}
 
 let cached = null;
 /** The live org's metadata as captured by scripts/probe-demo-prereqs.mjs. */

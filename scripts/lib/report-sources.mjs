@@ -40,6 +40,7 @@ export const OBJECTS = [
   { key: "serviceline", sfObject: "Sundial_Service_Line__c", cacheTable: "sundial_service_line_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Service Line Fields" },
   { key: "pricebookitem", sfObject: "Sundial_Price_Book_Item__c", cacheTable: "sundial_price_book_item_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Price Book Item Fields" },
   { key: "po", sfObject: "Sundial_PO__c", cacheTable: "sundial_po_cache" },
+  { key: "po_line", sfObject: "Sundial_PO_Line__c", cacheTable: "sundial_po_line_cache" },
   { key: "user", sfObject: "Sundial_User__c", cacheTable: "sundial_user_cache" },
   { key: "membership", sfObject: "Sundial_Membership__c", cacheTable: "sundial_membership_cache" },
   { key: "serviceplan", sfObject: "Sundial_Service_Plan__c", cacheTable: "sundial_service_plan_cache" },

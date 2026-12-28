@@ -1,5 +1,22 @@
 # Sundial — Progress Log
 
+## 2026-12-28 — Service purchase orders, Phase 2 Part 1: the shared cost rule (D-099 am. 1) — costing card live, dashboard rolled back
+
+**Built.** `lib/service-material.js`, used by the job costing card and the dashboard margin. New report type `service_pos`; the margin's drill has a second list (purchase orders) and its detail counts the POs that cover no line, with their cost. The costing card reads POs by work order, with or without an estimate.
+
+**Deployed.** Merged and pushed (`d94444e`). `sundial-service-estimate`: live. `sundial-reports`: deployed, then **rolled back to `cffa419`**, so `master` is ahead of what runs.
+
+**Proof, with 0 purchase orders in the cache.**
+- Costing card, the 25 most recently changed paid work orders, minutes before and after: every existing field identical. Only the three new keys were added, at zero.
+- Margin arithmetic, old and new code on the same live lines, four periods: identical.
+- The margin tile itself was already "not available" before the deploy (88% to 94% of line revenue has no cost; the limit is 20%), so it had no number to compare.
+
+**Why the rollback.** After the deploy, margin, average ticket and hours per job timed out (8 s a tile) on most loads, qtd worst. Before it, 8 of 8 test loads had no timeout. The new code adds two engine reads (27 to 29). **The cause is not settled:** each query alone takes 0.1 to 0.4 s in both versions, and the rolled-back version then timed out too, once in 16 loads and later on all four periods of one run. Repeated test loads slow the database for everyone, so part of this is the testing itself.
+
+**Stopped there**, as Tim's order says. The deleted-line fix and Part 2 were not started.
+
+**Tests.** Full suite 2,489: 2,486 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
+
 ## 2026-12-28 — Service purchase orders, Phase 1 is live (D-099)
 
 Tim ran `sql/2026-12-28_service_po.sql` (check 11, 0, 3, 0). Merged to `master` (`ff1fea8`).

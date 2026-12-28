@@ -14,7 +14,13 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Cache sync schedule re-wired: `po_line` in the 30-minute rule — 2026-12-28
 - [x] Demo isolation check passed; `docs/reporting-cache-coverage.md` refreshed (`--doc-only`, because of the open Wi-Fi task under D-095) — 2026-12-28
 
-**Phase 2, drafts and costing** — `sundial-service-po` (gate closed), the vendor sync, the shared material rule, `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt
+**Phase 2, drafts and costing** (D-099 am. 1; three parts, backend first)
+- [~] **Part 1, the shared material rule** — merged to `master` 2026-12-28. `sundial-service-estimate` deployed and proven (25 work orders, no number moved)
+- [!] **`sundial-reports` runs the PREVIOUS version (`cffa419`), not `master`.** After the deploy the dashboard's margin, average ticket and hours tiles timed out, so it was rolled back. The old version later timed out the same way, so the cause is not settled. **Do not run `deploy.ps1 sundial-reports` from `master` until Tim decides** (PROGRESS 2026-12-28)
+- [ ] Deleted-line fix: deleting an estimate line leaves its cached copy (`deleteLine`, and `saveLabor` for Time lines). Its own deploy after Part 1 is proven, margin before and after; then a dry run only of the service line reconcile, for the count
+- [ ] Part 2, the vendor and item lists, on `feature/service-po-lists`: stop at its SQL. The manual vendor refresh needs a fresh yes from Tim once Part 2 is deployed
+- [ ] Part 3, draft routes: `sundial-service-po` (gate closed; only the variables it needs), `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt
+
 **Phase 3, proof** — [ ] settle the sandbox question first; the hand-proof Tim approves; then open `SERVICE_PO_GATE`
 **Harmon to answer** — may Managers write POs? which item code for which purchase? the name of the "custom PO field"?
 

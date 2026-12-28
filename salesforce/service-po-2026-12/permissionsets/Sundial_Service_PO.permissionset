@@ -8,6 +8,7 @@
     <label>Sundial Service PO</label>
     <description>D-099: purchase orders, PO lines and the Covered By PO lookup, for the Sundial integration user.</description>
     <fieldPermissions><editable>true</editable><field>Sundial_PO__c.Service_Job__c</field><readable>true</readable></fieldPermissions>
+    <fieldPermissions><editable>true</editable><field>Sundial_PO__c.Request_Id__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Sundial_PO__c.Vendor_ID__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Sundial_PO__c.Vendor_Name__c</field><readable>true</readable></fieldPermissions>
     <fieldPermissions><editable>true</editable><field>Sundial_PO__c.Push_Status__c</field><readable>true</readable></fieldPermissions>

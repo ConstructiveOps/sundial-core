@@ -30,6 +30,18 @@
         <type>Lookup</type>
     </fields>
     <fields>
+        <fullName>Request_Id__c</fullName>
+        <caseSensitive>false</caseSensitive>
+        <description>Which save made this PO (tenant id, then the id the screen sent). Unique, so a double click or a lost answer can never make a second PO (D-099 am. 4). Never shown.</description>
+        <externalId>false</externalId>
+        <label>Request ID</label>
+        <length>100</length>
+        <required>false</required>
+        <trackTrending>false</trackTrending>
+        <type>Text</type>
+        <unique>true</unique>
+    </fields>
+    <fields>
         <fullName>Vendor_ID__c</fullName>
         <description>The Acumatica VendorID, picked from the cached vendor list and checked live before each push (D-099). The old Vendor__c (Account) lookup is not used.</description>
         <externalId>false</externalId>

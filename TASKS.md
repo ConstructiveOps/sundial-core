@@ -21,7 +21,12 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [ ] Deploy `sundial-reports` at a quiet time, on Tim's go; then at most two dashboard loads, a minute apart
 - [x] Deleted-line fix: `deleteLine` and `saveLabor` now remove the line's cached row (`dropCachedLine`). `sundial-service-estimate` deployed, no figure moved — 2026-12-28
 - [ ] Lines deleted BEFORE the fix are still cached: a dry run of the service line reconcile found **43 of 6,856** (nothing purged). Of the 20 sample ids, 15 are lines the margin still counts, so a purge will move it. Purge only on Tim's go: `{ "mode": "reconcile", "object": "serviceline" }` on `sundial-cache-sync`
-- [ ] Part 2, the vendor and item lists, on `feature/service-po-lists`: stop at its SQL. The manual vendor refresh needs a fresh yes from Tim once Part 2 is deployed
+- [~] **Part 2, the vendor and item lists** — built and tested on `feature/service-po-lists`, NOT merged, deployed or run. Runbook `docs/integrations/acumatica-vendors.md`. In this order:
+  - [ ] TIM: Supabase SQL editor, run `sql/2026-12-28_service_po_items.sql`. The check row says true, 0, false, true, 0
+  - [ ] Merge; `.\deploy.ps1 sundial-cache-sync`
+  - [ ] `node scripts/seed-demo-po-lists.mjs --tenant conops-demo --apply`
+  - [ ] The one manual vendor refresh, early morning: **needs a fresh yes from Tim**. Then `.\scripts\wire-vendor-refresh.ps1 -ManualRunWasOk`
+  - [ ] TIM: fill `sundial_service_po_items` once Harmon finance has answered
 - [ ] Part 3, draft routes: `sundial-service-po` (gate closed; only the variables it needs), `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt
 
 **Phase 3, proof** — [ ] settle the sandbox question first; the hand-proof Tim approves; then open `SERVICE_PO_GATE`

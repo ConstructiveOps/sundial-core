@@ -122,6 +122,7 @@ and invoice issue is refused. It never borrows Harmon's.
 - **Logging.** One `cache_sync_runs` row per run: `object = 'taxzones'`, `mode = 'full'`, `expected_interval_s = 86400`.
 - **Drift.** Every run logs the drift report to CloudWatch (`cache-sync taxzones drift:`).
 - **New city zones** (2026-11-04). Some retail city zones have no entry in `lib/acumatica-tax-zones.js`: the label is no city in the map and no city points at the code. For each one, the refresh (and `seed-tax-zones.mjs`) logs, at info level, `new zone available: <label> <code>` (`newZonesAvailable` / `logNewZones`). County zones and the reservation zones (`NOT_A_CITY_ZONES`: CRIR, GRIC, SRIC) are never reported. Nothing is mapped automatically: a person adds the city to the map and redeploys.
+- **The vendor list** (D-099) runs 20 minutes later and skips its turn if this refresh got a 406 (`docs/integrations/acumatica-vendors.md`).
 - **The Lambda's role** needs `secretsmanager:GetSecretValue` on `sundial/acumatica/connected-app`.
 
 Check it ran:

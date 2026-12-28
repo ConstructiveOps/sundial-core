@@ -4444,3 +4444,12 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 4. **The margin first asks once per request whether any PO of the tenant counts** (one small read of the PO cache, not an engine run). If none does, its reads are exactly the ones before D-099: 27 engine reads for the Executive overview, pinned by a test. If one does, each period's POs are read after its lines, never beside them (29).
 5. **A check that fails, or gives no clear answer, makes the margin "not available" (`PO_CHECK_FAILED`).** It never means "no POs".
 6. **No repeated test loads against the live database during the client's working day**: at most two dashboard loads per check, a minute apart.
+
+### D-099 amendment 3 (2026-12-28): the vendor and item lists
+
+1. **Vendors are copied from Acumatica once a day** (`sundial-cache-sync` `{ "task": "vendors" }`, 5:20 AM Arizona), one sign-in and one read, primary tenant only. Every Active vendor is offered (Tim).
+2. **The list is never wiped.** Nothing is deleted; a failed, empty or all-inactive read writes nothing; a missing vendor is only marked inactive, and not when the read holds under 90% of the active vendors we have.
+3. **A 406 is never retried.** The scheduled run skips the day if the morning's tax refresh was refused; a manual run within an hour of a refusal needs `force`. If the run log cannot be read, Acumatica is not called.
+4. **Items and their subaccounts live in `sundial_service_po_items`**, filled in the Supabase Table Editor: no deploy, and nothing in this public repo. The file creates it empty.
+5. `getAcumaticaEntity` takes an optional `timeoutMs` over the whole call. Without it, nothing changes for the other callers.
+6. The first refresh, and so the schedule, waits for Tim's yes. The wiring script never calls Acumatica.

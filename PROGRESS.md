@@ -19,6 +19,8 @@
 
 **A deleted estimate line now leaves the cache** (`dropCachedLine`, used by `deleteLine` and `saveLabor`). The sync never sees a hard delete, so the row stayed and the dashboard margin kept counting it. If the cache delete fails, the row is flagged stale and the user's action still succeeds. Deployed `sundial-service-estimate`; one read of the margin's lines before and one after: identical. A single dry run of the service line reconcile: 43 of 6,856 cached lines no longer exist in Salesforce. Nothing was purged. Suite: 2,490 of 2,493, the same 3 known failures.
 
+**Part 2 built on `feature/service-po-lists`, stopped at its SQL** (D-099 am. 3). The daily vendor copy (`lib/acumatica-vendors.js`, `sundial-cache-sync` `{ "task": "vendors" }`), the items table (`sql/2026-12-28_service_po_items.sql`), the demo's invented lists, the wiring script and the runbook. Tested with fakes only: nothing merged, deployed or run, and no Acumatica call.
+
 **Tests.** Full suite 2,489: 2,486 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
 
 ## 2026-12-28 — Service purchase orders, Phase 1 is live (D-099)

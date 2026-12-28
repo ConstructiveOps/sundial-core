@@ -361,7 +361,7 @@ At Sonnet 5.5 prices ($2 / $10 per million in / out, $0.10 cache read, $4 cache 
 | `service.revenue` | tile | non-Void invoice totals by invoice date |
 | `service.revenue_trend` | trend | the same, 12 months ending with the period's month |
 | `service.average_ticket` | tile | revenue ÷ distinct jobs invoiced |
-| `service.gross_margin` | tile | before discounts; lines of jobs whose newest non-Void invoice is in the period; costed lines only; not available past 20% of line revenue without cost; `service.costing.read`. **Purchase orders (D-099):** the net of the counting POs of those jobs is a cost, a line such a PO covers has no material of its own and counts as costed (`lib/service-material.js`); `detail.uncoveredPos` / `uncoveredPoCost` = counting POs that cover no line |
+| `service.gross_margin` | tile | before discounts; lines of jobs whose newest non-Void invoice is in the period; costed lines only; not available past 20% of line revenue without cost; `service.costing.read`. **Purchase orders (D-099):** the net of the counting POs of those jobs is a cost, a line such a PO covers has no material of its own and counts as costed (`lib/service-material.js`); `detail.uncoveredPos` / `uncoveredPoCost` = counting POs that cover no line. POs are read only when the tenant has one that counts (`PO_CHECK_FAILED` when that cannot be told) |
 | `service.club_members` | tile | Active now; new / cancelled in the period |
 | `service.job_revenue_hours` | table | per job invoiced: revenue, clock hours (Complete calls, start → end, over 12 h left out and counted), revenue / hour, averages |
 | `service.hours_per_job` | tile | average clock hours per invoiced job with clocked visits |

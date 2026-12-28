@@ -4432,3 +4432,15 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 6. **If Harmon lets Managers write POs, they see the amounts on the PO screen** (whoever holds `service.po.write`). `coverableLines.materialCost` still needs `service.costing.read` (D-072 am. 13), and so do the costing card, the margin and generic reads.
 7. **POs may be added to an invoiced, paid or closed work order** (Tim): supplier bills arrive late.
 8. New report type `service_pos`; `estimate_lines` gained the `covered_by` PO. `po` is now a source of the margin tile, so it needs an ok `po` sync run on record.
+
+### D-099 amendment 2 (2026-12-28): finance's answers, and the margin reads POs only when one counts
+
+**Finance answered.**
+1. **`VendorRef` may hold our PO number.** Item 17's exact-match recovery stands. Which field carries the work order number is still open.
+2. **Tax is never on a PO**, and most vendors are exempt. A PO, its lines and the push carry no tax amount.
+3. **Finance receives the PO when entering the bill.** Nobody receives it earlier, so `Received` follows the bill, not the delivery.
+
+**Load.**
+4. **The margin first asks once per request whether any PO of the tenant counts** (one small read of the PO cache, not an engine run). If none does, its reads are exactly the ones before D-099: 27 engine reads for the Executive overview, pinned by a test. If one does, each period's POs are read after its lines, never beside them (29).
+5. **A check that fails, or gives no clear answer, makes the margin "not available" (`PO_CHECK_FAILED`).** It never means "no POs".
+6. **No repeated test loads against the live database during the client's working day**: at most two dashboard loads per check, a minute apart.

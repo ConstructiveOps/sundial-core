@@ -213,6 +213,25 @@ test("a source with no successful sync on record is not available (NO_SYNC)", as
   assert.deepEqual([w1.status, w1.code], ["not_available", "NO_SYNC"]);
 });
 
+test("margin (D-099 am. 2): the PO check is one tenant-scoped read; no counting PO → no PO engine run; a failed check → PO_CHECK_FAILED, the rest of the page fine", async () => {
+  const id = { identity: identityFor("Executive") };
+  const poRuns = (r) => r.rpc.seen.filter((w) => w.base.table === "sundial_po_cache").length;
+  const tables = freshTables();
+  tables.sundial_po_cache = [{ sf_id: "P1", client_sf_id: TENANT, status: "Draft" }, { sf_id: "P2", client_sf_id: OTHER, status: "Synced" }];
+  const none = await call("/dashboards/me", { ...id, tables });
+  assert.equal(none.sb.calls.from.filter((t) => t === "sundial_po_cache").length, 1);
+  assert.equal(poRuns(none), 0, "a draft, or another tenant's PO, is not a reason to read");
+  tables.sundial_po_cache.push({ sf_id: "P3", client_sf_id: TENANT, status: "Paid" });
+  assert.equal(poRuns(await call("/dashboards/me", { ...id, tables })), 2, "the period and its comparison");
+  const sb = fakeSupabase(freshTables());
+  const from = sb.from;
+  sb.from = (t) => { if (t !== "sundial_po_cache") return from(t); const q = { select: () => q, eq: () => q, in: () => q, limit: async () => ({ data: null, error: { message: "down" } }) }; return q; };
+  const r = await call("/dashboards/me", { ...id, supabase: sb });
+  const w = Object.fromEntries(r.body.widgets.map((x) => [x.id, x]));
+  assert.deepEqual([w.w2.status, w.w2.code, w.w2.data], ["not_available", "PO_CHECK_FAILED", undefined]);
+  assert.equal(w.w1.status, "ok");
+});
+
 test("one slow widget times out alone; one that throws is an error alone; the rest are ok", async () => {
   let n = 0;
   const rpc = engineRpc({

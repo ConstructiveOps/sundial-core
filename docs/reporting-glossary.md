@@ -150,6 +150,16 @@
 - **Payment status**: Pending, Succeeded, Failed, Refunded. Only Succeeded is money received.
   **Payment type**: Deposit, Payment, Refund, Adjustment.
 
+## Purchase orders (report type `service_pos`)
+
+- One row per purchase order written on a service job. **Status** (`po.status`): Draft, Pending
+  Sync, Synced, Received, Paid, Closed, Cancelled.
+- **A PO counts as cost** = `po.status` `in` [Synced, Received, Paid, Closed]. A draft or cancelled
+  PO costs nothing.
+- **PO cost** = `po.net_amount` (the total less credits), visible to Admin / Executive only.
+- **Material a PO covers** = `estimate_lines` with `covered_by.name` set: while that PO counts, its
+  cost replaces those lines' own material cost.
+
 ## Estimates (report types `estimates`, `estimate_lines`)
 
 - **Estimate status** (`estimate.status`): Draft, Sent, Viewed, Approved, Declined, Expired,

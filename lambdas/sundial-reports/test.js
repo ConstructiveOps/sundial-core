@@ -383,7 +383,7 @@ test("run: a function RAISE is REPORT_CATALOG_MISMATCH; another rpc error a plai
 test("types: all twelve, no table names", async () => {
   reset("Manager");
   const r = await call("/reports/types");
-  assert.equal(r.body.types.length, 12);
+  assert.equal(r.body.types.length, 13);
   assert.ok(r.body.types.some((t) => t.key === "solar"));
   assert.doesNotMatch(r.raw.body, /_cache/);
 });

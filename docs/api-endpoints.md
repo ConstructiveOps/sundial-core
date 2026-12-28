@@ -1359,7 +1359,7 @@ Errors:
 ### `GET /reports/types`
 → `{ types: [{ key, label, base: { alias, object, label, recordPath, linkVia }, joins: [{ alias, object, label, kind, recordPath, linkVia }], defaultColumns }] }`.
 `recordPath` (D-089 am. 1) is the portal page of that alias's record, `{id}` = its `sfId`: customer `/customers/{id}`, solar `/projects/solar/{id}`, roofing `/projects/roofing/{id}`, job `/service/jobs/{id}`, estimate `/service/estimates/{id}`. `linkVia` names the alias (of the same type) whose page the row opens instead — `job` for an invoice, a payment or a service call, `estimate` for a line. Both null = no page (user, dealer, price book item, a rollup). The map lives only in `lib/report-types.js`.
-No table names. **Ten types (R1b):** `customers`, `customers_solar`, `solar`, `roofing`, `service_jobs`, `service_calls`, `estimates`, `estimate_lines`, `invoices_payments`, `payments` (joins in `docs/reporting-module.md` §6.2). `kind` is `lookup` | `latest` (the newest child) | `rollup` (one row of measures, e.g. `payments.amount_paid`).
+No table names. **Ten types (R1b):** `customers`, `customers_solar`, `solar`, `roofing`, `service_jobs`, `service_calls`, `estimates`, `estimate_lines`, `invoices_payments`, `payments`, then `memberships`, `marketing_spend` (D-094) and `service_pos` (D-099: purchase orders with their job, customer and newest invoice; `estimate_lines` gained the `covered_by` PO) (joins in `docs/reporting-module.md` §6.2). `kind` is `lookup` | `latest` (the newest child) | `rollup` (one row of measures, e.g. `payments.amount_paid`).
 
 ### `GET /reports/catalog?type=solar`
 → `{ type, label, aliases: [{ alias, object, label, fields: [{ field, label, section, type, format, picklistValues?, description, longText, nameField?, valuesLookup?, operators, selectable, csvSelectable }] }] }`.
@@ -1548,6 +1548,14 @@ they cannot see is removed, so a Manager's gross-margin drill lists the lines wi
 costs. It is the records the figure is counted from, not its arithmetic (a median, a weighted GP
 or a prorated cost is worked in the Lambda). A saved-report widget has no `drill` (the report
 is the drill).
+
+**`drill.more: [{ key, label, definition }]`** (2026-12-28, D-099) — a second list behind the
+same number, only where there is one. Today: `service.gross_margin` carries
+`{ key: "purchase_orders", label: "Purchase orders" }`, the purchase orders the margin counts
+(report type `service_pos`), under the same viewer rules (a Manager's has no amounts).
+Its `data.detail` also gained `poCount`, `poCost`, `uncoveredPos` and `uncoveredPoCost`: how many
+counting POs cover no line, and their cost. Those lower the margin, and the usual cause is a
+forgotten "covers" tick.
 
 ### `GET /dashboards/marketing-spend?year=YYYY` · `PUT /dashboards/marketing-spend`
 Actions **`dashboards.spend.read`** / **`dashboards.spend.write`** (tenant scope AND Admin /

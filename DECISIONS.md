@@ -4421,3 +4421,14 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 20. Acumatica is a single-credential integration (D-078): `integrationEnabled("acumatica", slug)` before any call. conops-demo can never reach it.
 
 **Consequences.** `Sundial_PO__c` is now a tenant object, so the demo isolation check reads POs and their lines as tenant rows. The demo seed may not write any of the three PO objects.
+
+### D-099 amendment 1 (2026-12-28): the material rule is built, and what Phase 2 settles
+
+1. **The rule is `lib/service-material.js` `materialRule(pos)`.** It says which POs count, their net cost, and a line's effective unit material cost. It does not total lines: the costing card reads a blank quantity as 0 and the margin as 1, and with no POs each must equal its old figure exactly. A test holds frozen copies of both old formulas.
+2. **A line's material is zero while a counting PO covers it, whatever its quantity or cost later becomes; its labor cost still counts.** If the line is removed, the PO still counts in full: the material was bought.
+3. **The costing card reads POs live by work order**, so one with no estimate still shows them. A failed PO read is an error, never a cost that is too low.
+4. **In the margin** a PO joins the period as a line does (its work order's newest non-Void invoice). A covered line counts as costed. A PO covering no line lowers the margin and never hides a missing cost; `detail.uncoveredPos` and `uncoveredPoCost` count them, because a forgotten tick is the usual cause. A PO whose only covered line was removed is one of them.
+5. **The push code waits for Phase 3** (Tim). Items 15 to 19 are unchanged, but the ledger table is first written then, not in Phase 2. `lib/acumatica.js` has no timeout and repeats a PUT after a 401, so Phase 3 needs its own single-send call.
+6. **If Harmon lets Managers write POs, they see the amounts on the PO screen** (whoever holds `service.po.write`). `coverableLines.materialCost` still needs `service.costing.read` (D-072 am. 13), and so do the costing card, the margin and generic reads.
+7. **POs may be added to an invoiced, paid or closed work order** (Tim): supplier bills arrive late.
+8. New report type `service_pos`; `estimate_lines` gained the `covered_by` PO. `po` is now a source of the margin tile, so it needs an ok `po` sync run on record.

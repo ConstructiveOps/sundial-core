@@ -46,7 +46,7 @@ function freshTables() {
       { id: "w6", client_sf_id: TENANT, dashboard_id: ids.exec, x: 9, y: 2, w: 3, h: 2, type: "tile", title: "Year", source: "metric", metric_key: "service.revenue", default_period: "ytd", comparison: "none", options: {} },
       { id: "s1", client_sf_id: TENANT, dashboard_id: ids.service, x: 0, y: 0, w: 3, h: 2, type: "tile", title: "Revenue", source: "metric", metric_key: "service.revenue", options: {} },
     ],
-    cache_sync_runs: ["serviceinvoice", "serviceline", "estimate", "job"].map((object) => ({ object, ok: true, finished_at: `2026-12-16T16:5${object.length % 10}:00Z` })),
+    cache_sync_runs: ["serviceinvoice", "serviceline", "estimate", "job", "po"].map((object) => ({ object, ok: true, finished_at: `2026-12-16T16:5${object.length % 10}:00Z` })),
     sundial_marketing_spend: [
       { client_sf_id: TENANT, month: "2026-03-01", lead_source: "Retired Source", amount: "100.00", notes: null, updated_at: "2026-04-01T00:00:00Z" },
       { client_sf_id: OTHER, month: "2026-03-01", lead_source: "Theirs", amount: "5.00", notes: null },

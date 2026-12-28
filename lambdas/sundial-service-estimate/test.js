@@ -323,7 +323,7 @@ test("matchRoute strips a stage prefix and captures ids", () => {
 });
 
 function fakeSalesforce() {
-  const store = { Sundial_Customer__c: [], Sundial_Estimate__c: [], Sundial_Service_Job__c: [], Sundial_Price_Book_Item__c: [], Sundial_Service_Line__c: [], Sundial_Service_Invoice__c: [], Sundial_Service_Payment__c: [], Sundial_Service_Call__c: [], Sundial_User__c: [], Sundial_Service_Plan__c: [], Sundial_Membership__c: [], Sundial_Tenant__c: [{ Id: TENANT, Name: "harmon" }] };
+  const store = { Sundial_Customer__c: [], Sundial_Estimate__c: [], Sundial_Service_Job__c: [], Sundial_Price_Book_Item__c: [], Sundial_Service_Line__c: [], Sundial_Service_Invoice__c: [], Sundial_Service_Payment__c: [], Sundial_Service_Call__c: [], Sundial_User__c: [], Sundial_Service_Plan__c: [], Sundial_Membership__c: [], Sundial_PO__c: [], Sundial_Tenant__c: [{ Id: TENANT, Name: "harmon" }] };
   let seq = 0;
   const calls = { creates: [], updates: [], deletes: [], queries: [] };
   const fetches = [];
@@ -2077,6 +2077,44 @@ test("costing (2026-10-05): the job zone's rate lands on the estimate (D-083); a
   assert.equal(cb.status, 200);
   assert.ok(cb.body.warnings.some((w) => w.includes("Hourly_Cost_Rate__c")));
   assert.equal((await call(hb, "POST", "/service/labor/cost-rate", { userId: USER, rate: 1 })).body.code, "FIELD_MISSING");
+});
+
+test("costing with purchase orders (D-099): the card reads them live by job, with or without an estimate; another tenant's never; a failed read is an error, not a low cost", async () => {
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Po", City__c: "Mesa" });
+  const h = makeHandler(fake);
+  await call(h, "POST", "/service/jobs", { customer: { id: fake.store.Sundial_Customer__c[0].Id }, lines: [{ description: "Inverter", kind: "Material", unitPrice: 900 }, { description: "Wire", kind: "Material", unitPrice: 100 }] });
+  const job = fake.store.Sundial_Service_Job__c[0];
+  const [inverter, wire] = fake.store.Sundial_Service_Line__c;
+  inverter.Unit_Material_Cost__c = 400;
+  wire.Unit_Material_Cost__c = 60;
+  const costing = async (id = job.Id) => (await call(h, "GET", `/service/jobs/${id}/costing`)).body;
+  const none = await costing();
+  assert.deepEqual([none.materialCost, none.poCost, none.purchaseOrders], [460, 0, []]);
+  assert.ok(!fake.calls.queries.some((q) => q.includes("Covered_By_PO__c != null")), "no counting PO, no second read");
+
+  const po = async (o) => (await fake.deps.sfCreateRecord("Sundial_PO__c", { Client__c: TENANT, Service_Job__c: job.Id, Name: "PO-00001", Vendor_Name__c: "Example Supply", ...o })).id;
+  const p1 = await po({ Status__c: "Draft", Net_Amount__c: 450 });
+  await po({ Status__c: "Paid", Net_Amount__c: 9999, Client__c: "a0Xother00000001" });
+  inverter.Covered_By_PO__c = p1;
+  assert.equal((await costing()).materialCost, 460, "a draft moves nothing");
+  fake.store.Sundial_PO__c[0].Status__c = "Synced";
+  const c = await costing();
+  assert.deepEqual([c.materialCost, c.lineMaterialCost, c.poCost, c.totalCost], [510, 60, 450, 510]);
+  assert.deepEqual(c.purchaseOrders, [{ id: p1, number: "PO-00001", status: "Synced", vendorName: "Example Supply", net: 450, counts: true }]);
+
+  // A work order with no estimate at all: its POs still count.
+  await fake.deps.sfCreateRecord("Sundial_Service_Job__c", { Client__c: TENANT, Name: "SVC-BARE" });
+  const bareId = fake.store.Sundial_Service_Job__c.at(-1).Id;
+  await po({ Status__c: "Received", Net_Amount__c: 120.5, Service_Job__c: bareId, Name: "PO-00002" });
+  const b = await costing(bareId);
+  assert.deepEqual([b.estimateId, b.revenueSource, b.materialCost, b.totalCost], [null, "none", 120.5, 120.5]);
+
+  const real = fake.deps.sfQuery;
+  fake.deps.sfQuery = async (q) => { if (q.includes("FROM Sundial_PO__c")) throw new Error("boom"); return real(q); };
+  const broken = await call(makeHandler(fake), "GET", `/service/jobs/${job.Id}/costing`);
+  assert.equal(broken.status, 502);
+  assert.equal(broken.body.materialCost, undefined);
 });
 
 test("labor billing: billable calls become Labor lines (Source Time), edits rewrite them, unbilling removes them, the invoice locks them", async () => {

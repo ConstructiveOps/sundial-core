@@ -11,7 +11,7 @@
 - Margin arithmetic, old and new code on the same live lines, four periods: identical.
 - The margin tile itself was already "not available" before the deploy (88% to 94% of line revenue has no cost; the limit is 20%), so it had no number to compare.
 
-**Why the rollback.** After the deploy, margin, average ticket and hours per job timed out (8 s a tile) on most loads, qtd worst. Before it, 8 of 8 test loads had no timeout. The new code adds two engine reads (27 to 29). **The cause is not settled:** each query alone takes 0.1 to 0.4 s in both versions, and the rolled-back version then timed out too, once in 16 loads and later on all four periods of one run. Repeated test loads slow the database for everyone, so part of this is the testing itself.
+**Why the rollback.** After the deploy, margin, average ticket and hours per job timed out (8 s a tile); the margin did on 10 of 13 loads. Before it, 8 of 8 test loads had no timeout. The new code adds two engine reads (27 to 29). **The cause is not settled:** each query alone takes 0.1 to 0.4 s in both versions, and the rolled-back version then had timeouts too, on 2 of 16 loads and later the margin on all four periods of one run. Repeated test loads slow the database for everyone, so part of this is the testing itself.
 
 **Stopped there**, as Tim's order says. The deleted-line fix and Part 2 were not started.
 

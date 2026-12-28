@@ -20,11 +20,11 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] The margin reads POs only when one counts (`feature/service-po-reports-skip`): merged, NOT deployed — 2026-12-28
 - [ ] Deploy `sundial-reports` at a quiet time, on Tim's go; then at most two dashboard loads, a minute apart
 - [x] Deleted-line fix: `deleteLine` and `saveLabor` now remove the line's cached row (`dropCachedLine`). `sundial-service-estimate` deployed, no figure moved — 2026-12-28
-- [ ] Lines deleted BEFORE the fix are still cached: a dry run of the service line reconcile found **43 of 6,856** (nothing purged). Of the 20 sample ids, 15 are lines the margin still counts, so a purge will move it. Purge only on Tim's go: `{ "mode": "reconcile", "object": "serviceline" }` on `sundial-cache-sync`
-- [~] **Part 2, the vendor and item lists** — built and tested on `feature/service-po-lists`, NOT merged, deployed or run. Runbook `docs/integrations/acumatica-vendors.md`. In this order:
-  - [ ] TIM: Supabase SQL editor, run `sql/2026-12-28_service_po_items.sql`. The check row says true, 0, false, true, 0
-  - [ ] Merge; `.\deploy.ps1 sundial-cache-sync`
-  - [ ] `node scripts/seed-demo-po-lists.mjs --tenant conops-demo --apply`
+- [x] Lines deleted BEFORE the fix: the service line reconcile removed **43 of 6,857** cached lines (dry run first, then once, no force) — 2026-12-28
+- [~] **Part 2, the vendor and item lists** — merged and deployed; no Acumatica call made yet. Runbook `docs/integrations/acumatica-vendors.md`
+  - [x] Tim ran `sql/2026-12-28_service_po_items.sql` (true, 0, false, true, 0) — 2026-12-28
+  - [x] Merged; `sundial-cache-sync` deployed; one clean 5-minute and one clean 30-minute sync since — 2026-12-28
+  - [x] Demo lists seeded for `conops-demo` (10 vendors, 4 items) — 2026-12-28
   - [ ] The one manual vendor refresh, early morning: **needs a fresh yes from Tim**. Then `.\scripts\wire-vendor-refresh.ps1 -ManualRunWasOk`
   - [ ] TIM: fill `sundial_service_po_items` once Harmon finance has answered
 - [ ] Part 3, draft routes: `sundial-service-po` (gate closed; only the variables it needs), `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt

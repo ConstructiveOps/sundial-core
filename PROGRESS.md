@@ -21,6 +21,10 @@
 
 **Part 2 built on `feature/service-po-lists`, stopped at its SQL** (D-099 am. 3). The daily vendor copy (`lib/acumatica-vendors.js`, `sundial-cache-sync` `{ "task": "vendors" }`), the items table (`sql/2026-12-28_service_po_items.sql`), the demo's invented lists, the wiring script and the runbook. Tested with fakes only: nothing merged, deployed or run, and no Acumatica call.
 
+**Part 2 deployed, leftover lines removed** (same day). Tim ran the items SQL; `feature/service-po-lists` merged, `sundial-cache-sync` deployed, the demo's lists seeded (10 vendors, 4 items). The next 5-minute sync (6 objects) and 30-minute sync (10 objects) both finished clean. No Acumatica call and no vendor refresh.
+
+The service line reconcile found 43 of 6,857 cached lines gone from Salesforce and removed all 43 (dry run, then once for real, no force). The margin's lines, read once afterward, dropped as expected in every period. The figures went to Tim, not into this public repo.
+
 **Tests.** Full suite 2,489: 2,486 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
 
 ## 2026-12-28 — Service purchase orders, Phase 1 is live (D-099)

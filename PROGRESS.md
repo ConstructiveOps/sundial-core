@@ -1,5 +1,17 @@
 # Sundial — Progress Log
 
+## 2026-12-28 — Service purchase orders, Phase 2 Part 3: the draft routes (D-099 am. 4) — built on `feature/service-po-drafts`, not deployed
+
+**Built.**
+- **`lambdas/sundial-service-po`:** list, create, read, edit and cancel a draft PO on a work order, plus the vendor and item pickers. The four Acumatica routes exist and refuse; there is no Acumatica code in the bundle.
+- **`sfSaveAll`** (`lib/salesforce.js`): several records in one all-or-nothing Salesforce request.
+- **`Request_Id__c`** in the package (not deployed): a double click or a lost answer cannot make a second PO.
+- Three activity events, never with an amount. The contract for the portal: `docs/integrations/service-po-api.md`. Scripts to create the Lambda and wire the routes, neither run.
+
+**Not proven yet.** Everything was tested with fakes. Salesforce's all-or-nothing call, deletes included, is first used for real in the live check (TASKS, step 6).
+
+**Tests.** Full suite 2,541: 2,538 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
+
 ## 2026-12-28 — Service purchase orders, Phase 2 Part 1: the shared cost rule (D-099 am. 1) — costing card live, dashboard rolled back
 
 **Built.** `lib/service-material.js`, used by the job costing card and the dashboard margin. New report type `service_pos`; the margin's drill has a second list (purchase orders) and its detail counts the POs that cover no line, with their cost. The costing card reads POs by work order, with or without an estimate.

@@ -524,13 +524,14 @@ The PWA has separate tabs/sections for Service and for Install. When a tech open
 
 ### `Sundial_PO__c`
 
-**Purpose:** Purchase orders, to be mirrored to Acumatica. As in the org since 2026-12-28 (D-099, package `salesforce/service-po-2026-12/`). Service work orders only for now; nothing writes one yet.
+**Purpose:** Purchase orders, to be mirrored to Acumatica. As in the org since 2026-12-28 (D-099, package `salesforce/service-po-2026-12/`). Service work orders only for now; only `sundial-service-po` writes one.
 
 | Field | Type | Notes |
 |---|---|---|
 | `Name` | Auto-number `PO-00001` | The Sundial PO number |
 | `Client__c` | Lookup → `Sundial_Tenant__c`, **required** | Tenant anchor. Until 2026-12-28 it pointed at `Sundial_User__c` |
 | `Service_Job__c` | Lookup → `Sundial_Service_Job__c` | The work order |
+| `Request_Id__c` | Text(100), **unique** | Which save made the PO, so a double click cannot make two (D-099 am. 4). In the package, **not deployed yet**. Not cached |
 | `Vendor_ID__c`, `Vendor_Name__c` | Text | Acumatica's vendor |
 | `Status__c` | Picklist: Draft, Pending Sync, Synced, Received, Paid, Closed, Cancelled | The PO's life. **Alone decides cost** |
 | `Push_Status__c` | Picklist: Not Sent, Sending, Sent, Failed, Needs Check, Changed in Acumatica | The last exchange with Acumatica. Never decides cost |

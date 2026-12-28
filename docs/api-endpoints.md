@@ -1003,6 +1003,7 @@ Quick reference of which Lambda handles which routes:
 | `sundial-auth-proxy` | GET /auth/me, POST /auth/forgot (public — the reset link Sundial sends itself, 2026-09-22) |
 | `sundial-sf-query` | GET /sf/{object}, GET /sf/{object}/{id} |
 | `sundial-sf-update` | PATCH /sf/{object}/{id}, DELETE /sf/{object}/{id} |
+| `sundial-service-po` | Service purchase orders, drafts (D-099): `/service/jobs/{id}/pos`, `/service/pos/{id}[/cancel]`, `/service/po-vendors`, `/service/po-items` (action `service.po.write`). **Not deployed or wired yet** |
 | `sundial-dealer` | GET /dealer/customers, GET /dealer/customers/{id} — the dealer shell (dealer module step 3; action `dealer.read`) |
 | `sundial-reports` | POST /reports/run, GET /reports/types, GET /reports/catalog — the report engine (D-088, R1a; action `reports.read`); GET /reports/values — a text field's distinct values (D-089 am. 1); POST /reports/csv, GET /reports/csv/{exportId}; GET/POST /reports, GET/PATCH/DELETE /reports/{id}, GET /reports/{id}/run, GET /reports/{id}/csv — CSV export + saved reports (D-089, R1b; `reports.write` / `reports.share`, both every tenant level). 1,024 MB / 300 s (the CSV worker self-invokes); GET /reports/recipients, GET/PUT/DELETE /reports/{id}/schedule, POST /reports/{id}/send-now, GET /public/reports/download/{token} (no login) — scheduled delivery (D-091, R3; `reports.schedule.external` for outside addresses); `{ task: "tick" }` from EventBridge `sundial-reports-tick` (also deletes report-assistant logs past 90 days); POST /reports/assist — the report assistant (D-092, R4; `reports.ai`, a per-tenant / per-user budget); GET /dashboards/me, GET/PUT /dashboards/marketing-spend — the office dashboards (D-094, R2; `dashboards.read`, `dashboards.spend.*`) |
 | `sundial-list-files` | GET /files/by-record/{recordId}, POST /projects/{customerId}/files/copy-to-solar |
@@ -1728,6 +1729,10 @@ Runbook: `docs/integrations/acumatica-tax.md`.
 
 ### Errors
 `400` `CUSTOMER_REQUIRED | CUSTOMER_INVALID | LINE_INVALID | ITEM_INVALID | ITEM_NOT_FOUND | NO_FIELDS | INVALID_BODY | TEMPLATE_REQUIRED | ESTIMATE_NO_CUSTOMER | NO_ESTIMATE | NO_LINES | DUE_DATE_INVALID | PAYMENT_INVALID | REASON_REQUIRED | TAX_ZONE_REQUIRED | TAX_ZONE_UNKNOWN | ZONE_CODE_REQUIRED`; `403` `ACTION_FORBIDDEN | NO_TENANT`; `404` `RECORD_NOT_FOUND | ROUTE_NOT_FOUND`; `409` `DUPLICATE_CANDIDATES | ESTIMATE_HAS_JOB | ESTIMATE_INVOICED | ITEM_CODE_IN_USE | ITEM_IN_USE | ITEM_NOT_ACTIVE | INVOICE_EXISTS | INVOICE_VOID`; `502` `SALESFORCE_ERROR` (`where` names the step, `message` carries Salesforce's text) `| ACTIVITY_READ_FAILED | STREET_VIEW_FAILED`.
+
+## Service purchase orders (D-099) — `sundial-service-po`
+
+Drafts only; not deployed or wired yet. The contract, with shapes, errors and activity events, is `docs/integrations/service-po-api.md`. Wire script: `scripts/wire-service-po-routes.ps1`.
 
 ## Dispatch board — service calls (D-072 amendment 4) — `sundial-service-board`
 

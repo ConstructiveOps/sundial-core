@@ -25,6 +25,9 @@ export const OBJECTS = {
     TENANT("Purchase Orders", "Sundial_POs"),
     { api: "Service_Job__c", label: "Work Order", kind: "lookup", to: "Sundial_Service_Job__c", relLabel: "Purchase Orders", relName: "Purchase_Orders", onDelete: "Restrict",
       description: "The service work order this PO buys for (D-099). Replaces Linked_Service_Ticket__c, which pointed at the retired Sundial_Service__c. The work order cannot be deleted while a PO points at it." },
+    // Phase 2. Not cached: only sundial-service-po reads it, live.
+    { api: "Request_Id__c", label: "Request ID", kind: "text", length: 100, unique: true, notCached: true,
+      description: "Which save made this PO (tenant id, then the id the screen sent). Unique, so a double click or a lost answer can never make a second PO (D-099 am. 4). Never shown." },
     { api: "Vendor_ID__c", label: "Vendor ID", kind: "text", length: 30,
       description: "The Acumatica VendorID, picked from the cached vendor list and checked live before each push (D-099). The old Vendor__c (Account) lookup is not used." },
     { api: "Vendor_Name__c", label: "Vendor Name", kind: "text", length: 255,

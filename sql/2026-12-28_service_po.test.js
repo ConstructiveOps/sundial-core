@@ -32,7 +32,7 @@ test("every field in the Salesforce package has its cache column, so the sync ca
   const table = { Sundial_PO__c: "sundial_po_cache", Sundial_PO_Line__c: "sundial_po_line_cache", Sundial_Service_Line__c: "sundial_service_line_cache" };
   for (const [object, fields] of Object.entries(OBJECTS)) {
     const cols = await columns(table[object]);
-    for (const f of fields.filter((x) => !x.existing)) {
+    for (const f of fields.filter((x) => !x.existing && !x.notCached)) {
       const col = sfFieldToColumn({ name: f.api, type: f.to ? "reference" : "string" });
       assert.ok(cols.has(col), `${object}.${f.api} -> ${col}`);
     }

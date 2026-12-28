@@ -11,6 +11,7 @@
     <types>
         <members>Sundial_PO__c.Client__c</members>
         <members>Sundial_PO__c.Service_Job__c</members>
+        <members>Sundial_PO__c.Request_Id__c</members>
         <members>Sundial_PO__c.Vendor_ID__c</members>
         <members>Sundial_PO__c.Vendor_Name__c</members>
         <members>Sundial_PO__c.Push_Status__c</members>

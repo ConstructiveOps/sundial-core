@@ -4453,3 +4453,14 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 4. **Items and their subaccounts live in `sundial_service_po_items`**, filled in the Supabase Table Editor: no deploy, and nothing in this public repo. The file creates it empty.
 5. `getAcumaticaEntity` takes an optional `timeoutMs` over the whole call. Without it, nothing changes for the other callers.
 6. The first refresh, and so the schedule, waits for Tim's yes. The wiring script never calls Acumatica.
+
+### D-099 amendment 4 (2026-12-28): the draft routes
+
+1. **`sundial-service-po` holds the routes; the contract is `docs/integrations/service-po-api.md`.** Every route, reads included, needs `service.po.write`, always enforced. `coverableLines.materialCost` also needs `service.costing.read`.
+2. **A PO, its lines and the estimate lines it covers are saved in one all-or-nothing request** (`lib/salesforce.js` `sfSaveAll`, Salesforce's composite graph), under a lock per work order. One estimate line is on one PO: the second is refused by name.
+3. **`Request_Id__c` (unique) makes a second PO from one form impossible**, even after a lost answer. It is stored with the tenant's id in front, because Salesforce keeps it unique across tenants. It is not cached.
+4. **Every save writes the PO itself, even when only a line changed**, so its modstamp moves and a second editor gets `409 PO_CHANGED` with the current PO.
+5. **Only a draft can be changed or canceled.** Canceling frees its lines. The reason goes in the PO's notes: it is free text, and **the activity log never holds an amount**.
+6. **`push`, `refresh`, `resolve` and `credits` refuse before the PO is read**: tenant first (`INTEGRATION_NOT_ENABLED`), then the gate (`gate.js`, pinned closed). A test bundles the Lambda and fails if any Acumatica file is in it.
+7. The Lambda gets the shared role and two time limits, none of the estimate Lambda's settings (Tim).
+8. **Open before credits:** the permission set does not cover `Sundial_PO_Credit__c`, and whether a Pending credit already lowers the PO's net is not checked.

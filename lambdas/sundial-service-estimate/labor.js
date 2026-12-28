@@ -358,6 +358,7 @@ export function createLaborHandlers(d, h) {
           } catch (err) {
             return sfError(cors, err, "labor line delete");
           }
+          await h.dropCachedLine(line.Id, tenantId);
           existing.delete(call.Id);
           action = "removed";
           row.lineId = null;

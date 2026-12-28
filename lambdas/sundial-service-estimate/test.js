@@ -495,6 +495,7 @@ function fakeSalesforce() {
       ? { cover: {}, sections: [], receipt: false, sent_count: 0, created_at: at, updated_at: at, ...row, id }
       : { status: "queued", hops: 0, created_at: at, ...row, id };
   };
+  const lineCache = []; // sundial_service_line_cache rows a test seeds (2026-12-28: a deleted line's row goes too)
   function chain(table, op, patch) {
     const filters = [];
     const q = {
@@ -509,6 +510,11 @@ function fakeSalesforce() {
       then(resolve) { resolve(run()); },
     };
     function run() {
+      if (op === "delete") {
+        if (flags.cacheDeleteFails) return { error: { message: "down" } };
+        if (table === "sundial_service_line_cache") for (let i = lineCache.length - 1; i >= 0; i--) if (filters.every((f) => f(lineCache[i]))) lineCache.splice(i, 1);
+        return { error: null };
+      }
       const src = tableRows(table);
       if (!src) {
         if (op === "update") stale.push({ table, patch });
@@ -535,6 +541,7 @@ function fakeSalesforce() {
         };
       },
       update: (patch) => chain(table, "update", patch),
+      delete: () => chain(table, "delete"),
       select: () => chain(table, "select"),
       // upsert on the primary key (the ledger's Stripe event id).
       upsert: (row) => {
@@ -556,7 +563,7 @@ function fakeSalesforce() {
     toProfile: async (n) => (notes.push({ to: "profile", ...n }), { inserted: 1, skipped: 0, pushed: 0 }),
     toAudience: async (n) => (notes.push({ to: "audience", ...n }), { inserted: 1, skipped: 0, pushed: 0 }),
   };
-  return { store, calls, stale, activity, stripeEvents, notes, flags, comments, emails: [], puts: [], fetches, deps: { sfQuery, sfCreateRecord, sfUpdateRecord, sfDeleteRecord, describeObject, getSupabaseClient, notifier } };
+  return { store, calls, stale, lineCache, activity, stripeEvents, notes, flags, comments, emails: [], puts: [], fetches, deps: { sfQuery, sfCreateRecord, sfUpdateRecord, sfDeleteRecord, describeObject, getSupabaseClient, notifier } };
 }
 
 // The tax tables the tests run on (D-083) — Acumatica's shape, test numbers: Mesa's retail
@@ -1149,6 +1156,45 @@ test("save an ad-hoc line to the price book: PATCH priceBookItemId links the lin
   const missing = await call(h, "PATCH", `/service/estimates/${e.body.id}/lines/${line.Id}`, { priceBookItemId: "a0X000000000000AAA" });
   assert.equal(missing.status, 400);
   assert.equal(missing.body.code, "ITEM_NOT_FOUND");
+});
+
+test("a deleted line leaves the cache too: the office's delete and an unbilled Time line, this tenant's row only; a cache failure falls back to the stale flag", async () => {
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Del", City__c: "Mesa" });
+  await fake.deps.sfCreateRecord("Sundial_User__c", { Client__c: TENANT, First_Name__c: "Jake", Last_Name__c: "Dorsey", Hourly_Bill_Rate__c: 100 });
+  const h = makeHandler(fake);
+  await call(h, "POST", "/service/jobs", { customer: { id: fake.store.Sundial_Customer__c[0].Id }, lines: [{ description: "A", kind: "Labor", unitPrice: 10 }, { description: "B", kind: "Labor", unitPrice: 20 }] });
+  const jobId = fake.store.Sundial_Service_Job__c[0].Id;
+  const estId = fake.store.Sundial_Estimate__c[0].Id;
+  const [a, b] = fake.store.Sundial_Service_Line__c;
+  fake.lineCache.push({ sf_id: a.Id, client_sf_id: TENANT }, { sf_id: a.Id, client_sf_id: "a0Xother00000001" }, { sf_id: b.Id, client_sf_id: TENANT });
+  const lineFlags = () => fake.stale.filter((s) => s.table === "sundial_service_line_cache").length;
+
+  assert.equal((await call(h, "DELETE", `/service/estimates/${estId}/lines/${a.Id}`)).status, 200);
+  assert.deepEqual(fake.lineCache, [{ sf_id: a.Id, client_sf_id: "a0Xother00000001" }, { sf_id: b.Id, client_sf_id: TENANT }]);
+
+  // A billed call switched off deletes its Time line the same way.
+  await fake.deps.sfCreateRecord("Sundial_Service_Call__c", { Client__c: TENANT, Name: "SC-1", Sundial_Service_Job__c: jobId, Tech__c: fake.store.Sundial_User__c[0].Id, Status__c: "Complete", Actual_Start__c: "2026-09-14T15:00:00Z", Actual_End__c: "2026-09-14T16:00:00Z" });
+  const callId = fake.store.Sundial_Service_Call__c[0].Id;
+  await call(h, "POST", `/service/jobs/${jobId}/labor`, { calls: [{ id: callId, billable: true }] });
+  const time = fake.store.Sundial_Service_Line__c.find((l) => l.Source__c === "Time");
+  fake.lineCache.push({ sf_id: time.Id, client_sf_id: TENANT });
+  const off = await call(h, "POST", `/service/jobs/${jobId}/labor`, { calls: [{ id: callId, billable: false }] });
+  assert.deepEqual(off.body.applied.map((x) => x.action), ["removed"]);
+  assert.ok(!fake.lineCache.some((r) => r.sf_id === time.Id));
+
+  // Salesforce refuses the delete: the line still exists, so its cached copy stays.
+  const realDelete = fake.deps.sfDeleteRecord;
+  fake.deps.sfDeleteRecord = async () => { throw Object.assign(new Error("no"), { sfStatus: 400 }); };
+  assert.equal((await call(makeHandler(fake), "DELETE", `/service/estimates/${estId}/lines/${b.Id}`)).status, 502);
+  assert.ok(fake.lineCache.some((r) => r.sf_id === b.Id));
+  fake.deps.sfDeleteRecord = realDelete;
+
+  // The cache is down: the user's delete still succeeds and the row is flagged stale.
+  fake.flags.cacheDeleteFails = true;
+  const before = lineFlags();
+  assert.equal((await call(makeHandler(fake), "DELETE", `/service/estimates/${estId}/lines/${b.Id}`)).status, 200);
+  assert.equal(lineFlags(), before + 1);
 });
 
 test("templates: add-template re-snapshots from the ACTIVE version, keeps quantity", async () => {

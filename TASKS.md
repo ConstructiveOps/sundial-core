@@ -27,14 +27,11 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
   - [x] Demo lists seeded for `conops-demo` (10 vendors, 4 items) — 2026-12-28
   - [ ] The one manual vendor refresh, early morning: **needs a fresh yes from Tim**. Then `.\scripts\wire-vendor-refresh.ps1 -ManualRunWasOk`
   - [ ] TIM: fill `sundial_service_po_items` once Harmon finance has answered
-- [~] **Part 3, draft routes** — built and tested on `feature/service-po-drafts`; NOT merged, nothing deployed or wired. To put it live, on Tim's go, in this order:
-  - [ ] 1. Merge `feature/service-po-drafts` to `master` with `--no-ff`, push
-  - [ ] 2. Salesforce: deploy `Sundial_PO__c.Request_Id__c` from a copy of the package **without `destructiveChangesPre.xml`** (`salesforce/service-po-2026-12/README.md`): validate, then quick deploy. Confirm with a describe as the integration user: the field is there, unique and writable
-  - [ ] 3. `.\scripts\create-service-po-lambda.ps1`, then `.\deploy.ps1 sundial-service-po`
-  - [ ] 4. `.\deploy.ps1 sundial-auth-proxy`, so `/auth/me` lists `service.po.write`
-  - [ ] 5. `.\scripts\wire-service-po-routes.ps1` (publishes the API)
-  - [ ] 6. Live check on a ZZ work order as `zz-admin`: create; the same request twice; edit **with a line removed and one added** (the first real use of Salesforce's all-or-nothing delete); save with an old `baseModstamp`; claim a covered line from a second PO; all four closed routes; cancel both. Then: the costing card never moved, `zz-manager` is refused, `conops-demo` gets a 404. The canceled test POs stay (the integration user may not delete a PO)
-  - [ ] 7. The harmon-crm prompt, from `docs/integrations/service-po-api.md`; then its row in `docs/portal-feature-inventory.md`
+- [~] **Part 3, draft routes** — the backend is live; the portal screen is next
+  - [x] Merged (`82f689d`); `Request_Id__c` deployed to Salesforce, no deletions in the package; `sundial-service-po` created and deployed; `sundial-auth-proxy` deployed and sign-in checked; routes wired — 2026-12-28
+  - [x] Live check on ZZ work order SVC-02402: all passed. `PO-10000` is left canceled — 2026-12-28
+  - [ ] Not checked live: that `conops-demo` gets a 404 for a Harmon PO (it was not in the go; covered by tests)
+  - [ ] The harmon-crm prompt, from `docs/integrations/service-po-api.md`; then its row in `docs/portal-feature-inventory.md`
 
 **Phase 3, proof** — [ ] settle the sandbox question first; the hand-proof Tim approves; then open `SERVICE_PO_GATE`
 **Harmon to answer** — may Managers write POs? which item code for which purchase, and does roofing material on a service work order stay on subaccount 03? which PO field carries the work order number? (Answered 2026-12-28: `VendorRef` may hold our PO number; no tax on a PO)

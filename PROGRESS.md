@@ -1,14 +1,22 @@
 # Sundial — Progress Log
 
-## 2026-12-28 — Service purchase orders, Phase 2 Part 3: the draft routes (D-099 am. 4) — built on `feature/service-po-drafts`, not deployed
+## 2026-12-28 — Service purchase orders, Phase 2 Part 3: the draft routes (D-099 am. 4) — live
 
 **Built.**
 - **`lambdas/sundial-service-po`:** list, create, read, edit and cancel a draft PO on a work order, plus the vendor and item pickers. The four Acumatica routes exist and refuse; there is no Acumatica code in the bundle.
 - **`sfSaveAll`** (`lib/salesforce.js`): several records in one all-or-nothing Salesforce request.
-- **`Request_Id__c`** in the package (not deployed): a double click or a lost answer cannot make a second PO.
-- Three activity events, never with an amount. The contract for the portal: `docs/integrations/service-po-api.md`. Scripts to create the Lambda and wire the routes, neither run.
+- **`Request_Id__c`** on the PO: a double click or a lost answer cannot make a second PO.
+- Three activity events, never with an amount. The contract for the portal: `docs/integrations/service-po-api.md`. Scripts to create the Lambda and wire the routes.
 
-**Not proven yet.** Everything was tested with fakes. Salesforce's all-or-nothing call, deletes included, is first used for real in the live check (TASKS, step 6).
+**Live, on Tim's go** (same day), in this order: merged (`82f689d`); `Request_Id__c` deployed from a copy of the package without `destructiveChangesPre.xml` (validation created that one field and deleted nothing); `sundial-service-po` created with the shared role and two time limits; `sundial-auth-proxy` deployed, sign-in checked at once; routes wired. No Acumatica call. `sundial-reports` untouched.
+
+**Live check, ZZ work order SVC-02402, all passed.**
+- Create with two lines covering one estimate line; the same `requestId` again gave the same PO.
+- An edit that changed one line, deleted one and added one: Salesforce holds exactly those lines. The all-or-nothing delete works.
+- Two refused saves, one with only the last of five writes bad: nothing changed, down to the modstamps.
+- `PO_CHANGED`, `LINE_COVERED`, the closed gate on all four routes, and 403 for a Manager on every route.
+- Job costing: every figure the same with the draft, and after the cancel. Its list names the PO, marked as not counted; the API doc now says so.
+- Canceled; the covered line is free. `PO-10000` stays in Salesforce as Cancelled.
 
 **Tests.** Full suite 2,541: 2,538 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
 

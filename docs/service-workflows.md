@@ -433,7 +433,7 @@ creates it in Acumatica and the PO number lands back on the work order.
 > It did not: the only PO writer is the commission engine (D-057).
 
 **Built so far: the foundation and the cost rule** (`lib/service-material.js`, used by the job
-costing card and the dashboard margin). The draft routes are written but not live
+costing card and the dashboard margin). The draft routes are live
 (`docs/integrations/service-po-api.md`), and nothing is sent. The model, the two statuses, the cost rule and the push design are **D-099**. In short:
 
 - `Status__c` is the PO's life and alone decides cost. `Push_Status__c` is how the last exchange

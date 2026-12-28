@@ -528,10 +528,10 @@ The PWA has separate tabs/sections for Service and for Install. When a tech open
 
 | Field | Type | Notes |
 |---|---|---|
-| `Name` | Auto-number `PO-00001` | The Sundial PO number |
+| `Name` | Auto-number, `PO-10000` up | The Sundial PO number |
 | `Client__c` | Lookup → `Sundial_Tenant__c`, **required** | Tenant anchor. Until 2026-12-28 it pointed at `Sundial_User__c` |
 | `Service_Job__c` | Lookup → `Sundial_Service_Job__c` | The work order |
-| `Request_Id__c` | Text(100), **unique** | Which save made the PO, so a double click cannot make two (D-099 am. 4). In the package, **not deployed yet**. Not cached |
+| `Request_Id__c` | Text(100), **unique** | Which save made the PO, so a double click cannot make two (D-099 am. 4). Live since 2026-12-28. Not cached |
 | `Vendor_ID__c`, `Vendor_Name__c` | Text | Acumatica's vendor |
 | `Status__c` | Picklist: Draft, Pending Sync, Synced, Received, Paid, Closed, Cancelled | The PO's life. **Alone decides cost** |
 | `Push_Status__c` | Picklist: Not Sent, Sending, Sent, Failed, Needs Check, Changed in Acumatica | The last exchange with Acumatica. Never decides cost |

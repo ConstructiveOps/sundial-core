@@ -1,6 +1,6 @@
 # Service purchase orders: the API the portal uses (D-099)
 
-Lambda `sundial-service-po`. **Drafts only: nothing can be sent to Acumatica yet.** Every name,
+Lambda `sundial-service-po`, live since 2026-12-28. **Drafts only: nothing can be sent to Acumatica yet.** Every name,
 number and price below is invented.
 
 ## Who
@@ -36,7 +36,7 @@ Every route, reads included, needs `service.po.write` (Admin / Executive), liste
 **PO**
 
 ```json
-{ "id": "aNW000000000001AAA", "number": "PO-00012", "jobId": "a1J000000000001AAA",
+{ "id": "aNW000000000001AAA", "number": "PO-10012", "jobId": "a1J000000000001AAA",
   "status": "Draft", "pushStatus": "Not Sent",
   "vendorId": "V-100", "vendorName": "Example Supply", "poDate": "2027-01-04", "notes": "Will call",
   "total": 59.99, "credits": 0, "net": 59.99, "countsAsCost": false,
@@ -96,6 +96,9 @@ On the work order's feed (`GET /service/jobs/{id}/activity`), `record_type: "po"
 A cancel reason goes into the PO's notes, not the feed: people type prices there.
 
 ## Good to know
+- **The job costing card names every PO of the work order**, drafts and canceled ones too, in `purchaseOrders` with `counts: false`. None of its figures move. Show such a row as "not counted", or leave it out.
+- The vendor list is empty until the first vendor refresh, and the item list until it is filled in: show both pickers as optional.
+- A create or an edit takes 2 to 3 seconds. Disable the button while it runs.
 - POs may be added to an invoiced, paid or closed work order: supplier bills arrive late. They never change the customer's invoice.
 - An empty vendor or item list still lets a draft save, with both left blank.
 - Reads and saves are live from Salesforce. The generic `GET /sf/po` list comes from the cache, so it can be 30 minutes behind; use these routes on the work order.

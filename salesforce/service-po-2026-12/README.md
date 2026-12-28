@@ -12,9 +12,8 @@ one field list gives the objects, the package, the deletions and the permissions
 | `Sundial_PO_Line__c` | new object, master-detail to the PO |
 | `Sundial_Service_Line__c` | `Covered_By_PO__c` |
 
-**Waiting to be deployed:** `Sundial_PO__c.Request_Id__c` (Phase 2, D-099 am. 4), a new field with its access. Use the
-commands below from a copy of this folder **without** `destructiveChangesPre.xml`. Everything else in the package is already live and
-does not change. Then assign nothing: the permission set is already on the integration user.
+**Second deployment, 2026-12-28** (`0Af7y000003A6nBCAS`): `Sundial_PO__c.Request_Id__c` (Phase 2, D-099 am. 4), from a copy of this folder
+without `destructiveChangesPre.xml`, as below. Nothing else changed.
 
 What each field means: `docs/salesforce-schema.md`. The old `Vendor__c` (Account) lookup is left alone, unused.
 

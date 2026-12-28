@@ -28,6 +28,7 @@ import { jsonResponse } from "../../lib/http.js";
 import { arizonaToday, normalizeDefinition } from "../../lib/report-def.js";
 import { resolvePeriod, comparisonRange, pickAssignment, PERIOD_KEYS } from "../../lib/dashboards.js";
 import { makeEngine, metricFor, NotAvailable, TYPES_FOR_SHAPE, drillFor } from "../../lib/dashboard-metrics.js";
+import { PO_COUNTING_STATUSES } from "../../lib/service-material.js";
 import { liveCatalog } from "../../lib/report-live-picklists.js";
 import { heldGates } from "./gates.js";
 import { tenantJobWords } from "./csv.js";
@@ -132,6 +133,14 @@ async function dashboardForMe({ supabase, identity, access, tenantId, qs, cors, 
     heldGates: held,
     now,
     today,
+    // One small read of the PO cache, not an engine run (D-099 am. 2).
+    countingPoExists: async () => {
+      const { data, error } = await supabase.from("sundial_po_cache").select("sf_id")
+        .eq("client_sf_id", tenantId).in("status", [...PO_COUNTING_STATUSES]).limit(1);
+      if (error) throw new Error(error.message);
+      if (!Array.isArray(data)) throw new Error("no answer");
+      return data.length > 0;
+    },
   });
 
   const deadline = started + (deps.budgetMs ?? RESPONSE_BUDGET_MS);

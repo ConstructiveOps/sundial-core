@@ -16,13 +16,15 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 
 **Phase 2, drafts and costing** (D-099 am. 1; three parts, backend first)
 - [~] **Part 1, the shared material rule** — merged to `master` 2026-12-28. `sundial-service-estimate` deployed and proven (25 work orders, no number moved)
-- [!] **`sundial-reports` runs the PREVIOUS version (`cffa419`), not `master`.** After the deploy the dashboard's margin, average ticket and hours tiles timed out, so it was rolled back. The old version later timed out the same way, so the cause is not settled. **Do not run `deploy.ps1 sundial-reports` from `master` until Tim decides** (PROGRESS 2026-12-28)
+- [!] **`sundial-reports` runs the PREVIOUS version (`cffa419`), on purpose** (Tim, 2026-12-28). It needs no PO read until a PO counts as cost, which cannot happen before Phase 3. **Do not deploy it from `master` without Tim's separate go, at a quiet time.** The timeouts are not proven to come from the new code: the old version was already timing out that afternoon, before the deploy
+- [x] The margin reads POs only when one counts (`feature/service-po-reports-skip`): merged, NOT deployed — 2026-12-28
+- [ ] Deploy `sundial-reports` at a quiet time, on Tim's go; then at most two dashboard loads, a minute apart
 - [ ] Deleted-line fix: deleting an estimate line leaves its cached copy (`deleteLine`, and `saveLabor` for Time lines). Its own deploy after Part 1 is proven, margin before and after; then a dry run only of the service line reconcile, for the count
 - [ ] Part 2, the vendor and item lists, on `feature/service-po-lists`: stop at its SQL. The manual vendor refresh needs a fresh yes from Tim once Part 2 is deployed
 - [ ] Part 3, draft routes: `sundial-service-po` (gate closed; only the variables it needs), `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt
 
 **Phase 3, proof** — [ ] settle the sandbox question first; the hand-proof Tim approves; then open `SERVICE_PO_GATE`
-**Harmon to answer** — may Managers write POs? which item code for which purchase? the name of the "custom PO field"?
+**Harmon to answer** — may Managers write POs? which item code for which purchase, and does roofing material on a service work order stay on subaccount 03? which PO field carries the work order number? (Answered 2026-12-28: `VendorRef` may hold our PO number; no tax on a PO)
 
 ## 2026-12-21 — "Request a change": the Harmon pilot, intake only (D-098)
 

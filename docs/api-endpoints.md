@@ -1535,7 +1535,7 @@ department; the access level. → `200 { dashboard: null, reason: "NO_DASHBOARD_
 place of a figure it cannot give: `status: "not_available"` with `code` (`GATED`, `NO_SYNC`,
 `LOW_COVERAGE`, `NO_DENOMINATOR`, `TOO_MANY_RECORDS`, `NO_SPEND`, `NO_LINKED_CALLS`,
 `PLACEHOLDER`, `TIMED_OUT`, `ERROR`, `REPORT_DELETED`, `REPORT_NOT_SHARED`, `REPORT_INVALID`,
-`UNKNOWN_METRIC`, `WIDGET_MISCONFIGURED`) and a one-line `reason`. `data` by shape is in
+`UNKNOWN_METRIC`, `WIDGET_MISCONFIGURED`, `PO_CHECK_FAILED`) and a one-line `reason`. `data` by shape is in
 `docs/reporting-module.md` §7.3. Widgets run six at a time, 8 s each; the response is back
 inside 25 s.
 

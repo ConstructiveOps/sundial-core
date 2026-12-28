@@ -13,7 +13,9 @@
 
 **Why the rollback.** After the deploy, margin, average ticket and hours per job timed out (8 s a tile); the margin did on 10 of 13 loads. Before it, 8 of 8 test loads had no timeout. The new code adds two engine reads (27 to 29). **The cause is not settled:** each query alone takes 0.1 to 0.4 s in both versions, and the rolled-back version then had timeouts too, on 2 of 16 loads and later the margin on all four periods of one run. Repeated test loads slow the database for everyone, so part of this is the testing itself.
 
-**Stopped there**, as Tim's order says. The deleted-line fix and Part 2 were not started.
+**Later the same day.** The logs show the old version timing out at 1:11 PM too, on 27 reads, before the Part 1 deploy, so the new code is not proven to be the cause. Two portal screens timed out at 1:46 and 2:00 PM while the test loads ran: no more repeated loads in the working day. Tim's decision: `sundial-reports` stays on `cffa419` for now.
+
+**The margin asks before it reads POs** (D-099 am. 2, merged, not deployed). No PO counts → the same 27 engine reads as `cffa419`. One does → 29, the POs after the lines. A failed check → the margin is not available.
 
 **Tests.** Full suite 2,489: 2,486 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
 

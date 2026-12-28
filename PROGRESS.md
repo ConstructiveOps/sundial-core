@@ -1,12 +1,28 @@
 # Sundial — Progress Log
 
-## 2026-12-28 — Service purchase orders, Phase 1: the foundation (D-099) — on `feature/service-po-foundation`, no Lambda deployed
+## 2026-12-28 — Service purchase orders, Phase 1 is live (D-099)
+
+Tim ran `sql/2026-12-28_service_po.sql` (check 11, 0, 3, 0). Merged to `master` (`ff1fea8`).
+
+**Deployed, in this order:** sundial-sf-update, sundial-sf-query, sundial-cache-sync, sundial-reports. `wire-cache-sync-schedule.ps1 -SkipResync` put `po_line` in the 30-minute rule. No Acumatica call.
+
+**Live checks (ZZ test users, no record created).**
+- PATCH and POST on `po`, `po_line` and `po_credit` as the ZZ admin and the ZZ manager: all 12 refused, `400 PO_READ_ONLY`. The three objects still hold 0 rows.
+- `GET /sf/po` and `/sf/po_line` answer 200 for both; a manager filtering POs by an amount gets `403 COSTING_FORBIDDEN`, an admin does not.
+- Work order SVC-02908 (ZZ PORTAL TEST): full read 200, status New → Triaging → New, confirmed in Salesforce each time.
+- One cold sync run by hand: all 10 objects ok, `po_line` included (0 rows).
+- Every report type's catalog and `/dashboards/me` answer 200 for both users.
+- `verify-demo-isolation.mjs --after-sync`: passed, POs and PO lines counted as tenant rows (0 and 0).
+
+**Coverage doc.** The generator refused to refresh it: 8 columns "missing". Six were Salesforce's own system fields on the PO line, left out on purpose (`systemFields: false` now says so). Two are the Wi-Fi network name on Customer and Solar, whose cache SQL is still an open D-095 task; `--doc-only` writes the doc and marks them as waiting.
+
+## 2026-12-28 — Service purchase orders, Phase 1: the foundation (D-099) — built on `feature/service-po-foundation`
 
 **Asked (Harmon, via Tim).** The office writes a PO on the work order, Sundial creates it in Acumatica, and its cost shows on the work order. This phase is the foundation only: no route, no Acumatica call.
 
 **Built.**
 - **Salesforce, live** (`salesforce/service-po-2026-12/`): `Sundial_PO__c.Client__c` now points at the tenant (it pointed at a user, so POs could not be isolated); the retired ticket lookup is gone; work order, vendor and push fields; new `Sundial_PO_Line__c`; `Covered_By_PO__c` on the service line. Deployed with zero PO and credit rows, granted to the integration user, confirmed by a describe as that user.
-- **`sql/2026-12-28_service_po.sql`, not run yet:** PO columns, the PO line cache, the vendor list, the push ledger, and the report catalog rows.
+- **`sql/2026-12-28_service_po.sql`:** PO columns, the PO line cache, the vendor list, the push ledger, and the report catalog rows.
 - **Code:** PO amounts behind the cost gate, in reads and reports; `service.po.write` (Admin / Executive); generic writes to POs, lines and credits refused; POs and lines synced and readable; the demo isolation check treats both as tenant rows.
 
 **Found on the way.** Hiding a cost column was not enough: a Manager could still filter by it and learn the value. Closed for POs, and for the price book and service lines, which had the same gap. `verify-isolation.test.js` was not in `npm test`; it is now.

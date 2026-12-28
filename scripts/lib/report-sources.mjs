@@ -28,6 +28,8 @@ export const DOCS = path.join(ROOT, "docs");
 // and its invoices — a system field no field-design workbook carries.
 const LAST_MODIFIED = Object.freeze(["LastModifiedDate"]);
 
+// `systemFields: false` (D-099): a no-workbook object whose cache leaves out Salesforce's own
+// fields on purpose (its table carries created_date, like the other service child tables).
 export const OBJECTS = [
   { key: "customer", sfObject: "Sundial_Customer__c", cacheTable: "sundial_customer_cache", workbook: "Sundial_Customer__c_Field_Design.xlsx", sheet: "Fields by Section", sectionCol: "Sundial Section", labelCol: "Label", descriptionCol: "Help Text" },
   { key: "solar", sfObject: "Sundial_Solar__c", cacheTable: "sundial_solar_cache", workbook: "Sundial_Solar_Fields_by_Section.xlsx", sheet: "Fields by Section", descriptionCol: "Description" },
@@ -40,7 +42,7 @@ export const OBJECTS = [
   { key: "serviceline", sfObject: "Sundial_Service_Line__c", cacheTable: "sundial_service_line_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Service Line Fields" },
   { key: "pricebookitem", sfObject: "Sundial_Price_Book_Item__c", cacheTable: "sundial_price_book_item_cache", workbook: "Sundial_Estimate_Fields_by_Section.xlsx", sheet: "Price Book Item Fields" },
   { key: "po", sfObject: "Sundial_PO__c", cacheTable: "sundial_po_cache" },
-  { key: "po_line", sfObject: "Sundial_PO_Line__c", cacheTable: "sundial_po_line_cache" },
+  { key: "po_line", sfObject: "Sundial_PO_Line__c", cacheTable: "sundial_po_line_cache", systemFields: false },
   { key: "user", sfObject: "Sundial_User__c", cacheTable: "sundial_user_cache" },
   { key: "membership", sfObject: "Sundial_Membership__c", cacheTable: "sundial_membership_cache" },
   { key: "serviceplan", sfObject: "Sundial_Service_Plan__c", cacheTable: "sundial_service_plan_cache" },
@@ -49,7 +51,7 @@ export const OBJECTS = [
 
 /** Where the field list came from, for the coverage report. */
 export function sourceOf(spec) {
-  return spec.workbook ? `\`docs/${spec.workbook}\` (*${spec.sheet}*)` : "every field the integration user can read (no workbook)";
+  return spec.workbook ? `\`docs/${spec.workbook}\` (*${spec.sheet}*)` : `every ${spec.systemFields === false ? "custom field" : "field"} the integration user can read (no workbook)`;
 }
 
 // --- Workbook (the cell reading of generate-field-configs.mjs readSheet) ------

@@ -3,6 +3,7 @@
 //
 //   node scripts/generate-report-columns.mjs                                  # the coverage report; SQL only if nothing is missing
 //   node scripts/generate-report-columns.mjs --sql sql/<date>_report_columns_followon.sql   # + the missing columns' SQL
+//   node scripts/generate-report-columns.mjs --doc-only                       # the report even when columns are missing, marked as waiting; no SQL
 //   node scripts/generate-report-columns.mjs --check                          # write nothing; exit 1 if the report would change
 //
 // Per cache table it reads three things:
@@ -44,6 +45,7 @@ if (process.argv.includes("--sql") && (!SQL_REL || !SQL_REL.startsWith("sql/") |
 const SQL_OUT = SQL_REL ? path.join(ROOT, SQL_REL) : null;
 const DOC_OUT = path.join(DOCS, "reporting-cache-coverage.md");
 const CHECK = process.argv.includes("--check");
+const DOC_ONLY = process.argv.includes("--doc-only");
 
 // --- Run ------------------------------------------------------------------------
 const columnsOf = await loadCacheSpec();
@@ -71,7 +73,8 @@ for (const spec of OBJECTS) {
 
   const plan = planTable({
     objectKey: spec.key, sfObject: spec.sfObject, cacheTable: spec.cacheTable, source,
-    workbookRows, describeFields: meta.fields || [], queryableNames, extraFields: spec.extraFields ?? [], existingColumns,
+    workbookRows, queryableNames,
+    describeFields: (meta.fields || []).filter((f) => spec.systemFields !== false || f.name.endsWith("__c") || existingColumns.has(sfFieldToColumn(f))), extraFields: spec.extraFields ?? [], existingColumns,
     freshnessProblem: (f) => unfresh.get(f.name) ?? null,
   });
   // How long the sync's incremental SOQL becomes once the columns exist. sfQuery sends it
@@ -99,7 +102,7 @@ for (const spec of OBJECTS) {
 
 const missing = plans.reduce((n, p) => n + (p.tableMissing ? 0 : p.add.length), 0);
 const sql = SQL_OUT ? renderSql(plans, { file: SQL_REL }) : null;
-const doc = renderCoverage(plans, { sqlFiles: SQL_REL && missing ? [...APPLIED_SQL_FILES, SQL_REL] : APPLIED_SQL_FILES });
+const doc = renderCoverage(plans, { sqlFiles: SQL_REL && missing ? [...APPLIED_SQL_FILES, SQL_REL] : APPLIED_SQL_FILES, pending: missing > 0 && !SQL_REL });
 const same = (file, text) => fs.existsSync(file) && fs.readFileSync(file, "utf8") === text;
 const outputs = [[DOC_OUT, doc], ...(SQL_OUT && missing ? [[SQL_OUT, sql]] : [])];
 if (CHECK) {
@@ -111,7 +114,7 @@ if (CHECK) {
   console.log("\nNo change.");
   process.exit(0);
 }
-if (missing && !SQL_OUT) {
+if (missing && !SQL_OUT && !DOC_ONLY) {
   console.error(`\n${missing} column(s) missing. Re-run with --sql sql/<today>_report_columns_followon.sql — nothing written.`);
   process.exit(1);
 }

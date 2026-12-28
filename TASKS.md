@@ -9,10 +9,10 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 **Phase 1, foundation** (`feature/service-po-foundation`)
 - [x] Salesforce package deployed, integration user granted, describe confirmed — 2026-12-28
 - [x] Cost gate, access, sync, reads, write refusals, report catalog, demo isolation, docs — 2026-12-28
-- [ ] TIM 1. Supabase SQL editor: run `sql/2026-12-28_service_po.sql`. The last result is one row: 11, 0, 3, 0. Tell Claude
-- [ ] 2. Merge to `master`, then deploy in this order: `sundial-sf-update` (first: until then the live generic route still accepts PO writes), `sundial-sf-query`, `sundial-cache-sync`, `sundial-reports`
-- [ ] 3. `.\scripts\wire-cache-sync-schedule.ps1 -SkipResync`, so the 30-minute sync includes PO lines
-- [ ] 4. `node scripts/generate-report-columns.mjs` to refresh `docs/reporting-cache-coverage.md`; `node scripts/verify-demo-isolation.mjs`
+- [x] Tim ran `sql/2026-12-28_service_po.sql` (11, 0, 3, 0) — 2026-12-28
+- [x] Merged; deployed sundial-sf-update, sundial-sf-query, sundial-cache-sync, sundial-reports; live checks passed — 2026-12-28
+- [x] Cache sync schedule re-wired: `po_line` in the 30-minute rule — 2026-12-28
+- [x] Demo isolation check passed; `docs/reporting-cache-coverage.md` refreshed (`--doc-only`, because of the open Wi-Fi task under D-095) — 2026-12-28
 
 **Phase 2, drafts and costing** — `sundial-service-po` (gate closed), the vendor sync, the shared material rule, `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt
 **Phase 3, proof** — [ ] settle the sandbox question first; the hand-proof Tim approves; then open `SERVICE_PO_GATE`

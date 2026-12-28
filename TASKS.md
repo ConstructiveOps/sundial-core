@@ -19,7 +19,8 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [!] **`sundial-reports` runs the PREVIOUS version (`cffa419`), on purpose** (Tim, 2026-12-28). It needs no PO read until a PO counts as cost, which cannot happen before Phase 3. **Do not deploy it from `master` without Tim's separate go, at a quiet time.** The timeouts are not proven to come from the new code: the old version was already timing out that afternoon, before the deploy
 - [x] The margin reads POs only when one counts (`feature/service-po-reports-skip`): merged, NOT deployed — 2026-12-28
 - [ ] Deploy `sundial-reports` at a quiet time, on Tim's go; then at most two dashboard loads, a minute apart
-- [ ] Deleted-line fix: deleting an estimate line leaves its cached copy (`deleteLine`, and `saveLabor` for Time lines). Its own deploy after Part 1 is proven, margin before and after; then a dry run only of the service line reconcile, for the count
+- [x] Deleted-line fix: `deleteLine` and `saveLabor` now remove the line's cached row (`dropCachedLine`). `sundial-service-estimate` deployed, no figure moved — 2026-12-28
+- [ ] Lines deleted BEFORE the fix are still cached: a dry run of the service line reconcile found **43 of 6,856** (nothing purged). Of the 20 sample ids, 15 are lines the margin still counts, so a purge will move it. Purge only on Tim's go: `{ "mode": "reconcile", "object": "serviceline" }` on `sundial-cache-sync`
 - [ ] Part 2, the vendor and item lists, on `feature/service-po-lists`: stop at its SQL. The manual vendor refresh needs a fresh yes from Tim once Part 2 is deployed
 - [ ] Part 3, draft routes: `sundial-service-po` (gate closed; only the variables it needs), `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt
 

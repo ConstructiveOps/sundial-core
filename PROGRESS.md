@@ -17,6 +17,8 @@
 
 **The margin asks before it reads POs** (D-099 am. 2, merged, not deployed). No PO counts → the same 27 engine reads as `cffa419`. One does → 29, the POs after the lines. A failed check → the margin is not available.
 
+**A deleted estimate line now leaves the cache** (`dropCachedLine`, used by `deleteLine` and `saveLabor`). The sync never sees a hard delete, so the row stayed and the dashboard margin kept counting it. If the cache delete fails, the row is flagged stale and the user's action still succeeds. Deployed `sundial-service-estimate`; one read of the margin's lines before and one after: identical. A single dry run of the service line reconcile: 43 of 6,856 cached lines no longer exist in Salesforce. Nothing was purged. Suite: 2,490 of 2,493, the same 3 known failures.
+
 **Tests.** Full suite 2,489: 2,486 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
 
 ## 2026-12-28 — Service purchase orders, Phase 1 is live (D-099)

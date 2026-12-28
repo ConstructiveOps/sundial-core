@@ -360,6 +360,8 @@ The Solar Projects page's stage columns and PM / Sales Rep option counts **and**
 
 **Customers (2026-10-22).** On `PATCH` / `POST /sf/customer`: a `Next_Follow_Up_Date__c` set to a new non-blank date also writes `Follow_Up_Needed__c = true` (overriding a `false` in the same body; clearing the date leaves the flag alone — `lib/follow-up.js`). After the write, best-effort, the customer's feed gets the server's own line (D-084, `lib/intake-comment.js`): one `comments` row "Intake updated by … : <question> — <answer>; …" for the intake fields this write set or changed, and one "Assigned to <name> by …" / "Unassigned by …" when `Assigned_To__c` changed (`kind: 'system'`, no mentions, nobody notified).
 
+**Purchase orders are read-only here (D-099, 2026-12-28; not deployed).** `PATCH` / `POST` on `po`, `po_line` or `po_credit` → `400 PO_READ_ONLY` for every office level (a sales role keeps its `403 MODULE_FORBIDDEN`), and so is `Covered_By_PO__c` on a `serviceline`. Reads: `GET /sf/po` (`?parentId=` = the work order) and `GET /sf/po_line` (`?parentId=` = the PO), with every amount removed without `service.costing.read`. `po_credit` has no read route. On any object with cost columns (also `pricebookitem`, `serviceline`), filtering or sorting by one without `service.costing.read` → `403 COSTING_FORBIDDEN` `{ field }`.
+
 #### `DELETE /sf/{object}/{id}`
 
 **Lambda:** `sundial-sf-update`

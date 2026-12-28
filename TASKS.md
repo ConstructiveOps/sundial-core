@@ -4,6 +4,20 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-28 — Service purchase orders (D-099)
+
+**Phase 1, foundation** (`feature/service-po-foundation`)
+- [x] Salesforce package deployed, integration user granted, describe confirmed — 2026-12-28
+- [x] Cost gate, access, sync, reads, write refusals, report catalog, demo isolation, docs — 2026-12-28
+- [ ] TIM 1. Supabase SQL editor: run `sql/2026-12-28_service_po.sql`. The last result is one row: 11, 0, 3, 0. Tell Claude
+- [ ] 2. Merge to `master`, then deploy in this order: `sundial-sf-update` (first: until then the live generic route still accepts PO writes), `sundial-sf-query`, `sundial-cache-sync`, `sundial-reports`
+- [ ] 3. `.\scripts\wire-cache-sync-schedule.ps1 -SkipResync`, so the 30-minute sync includes PO lines
+- [ ] 4. `node scripts/generate-report-columns.mjs` to refresh `docs/reporting-cache-coverage.md`; `node scripts/verify-demo-isolation.mjs`
+
+**Phase 2, drafts and costing** — `sundial-service-po` (gate closed), the vendor sync, the shared material rule, `sundial-auth-proxy` redeployed so the portal sees `service.po.write`, the harmon-crm prompt
+**Phase 3, proof** — [ ] settle the sandbox question first; the hand-proof Tim approves; then open `SERVICE_PO_GATE`
+**Harmon to answer** — may Managers write POs? which item code for which purchase? the name of the "custom PO field"?
+
 ## 2026-12-21 — "Request a change": the Harmon pilot, intake only (D-098)
 
 - [x] Backend on `feature/change-requests`: SQL, `lib/change-requests.js`, `sundial-notify` `requests.js`, `/auth/me` `changeRequests`, the `requests` category, wire script, tests, docs — 2026-12-21

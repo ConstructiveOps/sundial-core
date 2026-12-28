@@ -1,5 +1,20 @@
 # Sundial — Progress Log
 
+## 2026-12-28 — Service purchase orders, Phase 1: the foundation (D-099) — on `feature/service-po-foundation`, no Lambda deployed
+
+**Asked (Harmon, via Tim).** The office writes a PO on the work order, Sundial creates it in Acumatica, and its cost shows on the work order. This phase is the foundation only: no route, no Acumatica call.
+
+**Built.**
+- **Salesforce, live** (`salesforce/service-po-2026-12/`): `Sundial_PO__c.Client__c` now points at the tenant (it pointed at a user, so POs could not be isolated); the retired ticket lookup is gone; work order, vendor and push fields; new `Sundial_PO_Line__c`; `Covered_By_PO__c` on the service line. Deployed with zero PO and credit rows, granted to the integration user, confirmed by a describe as that user.
+- **`sql/2026-12-28_service_po.sql`, not run yet:** PO columns, the PO line cache, the vendor list, the push ledger, and the report catalog rows.
+- **Code:** PO amounts behind the cost gate, in reads and reports; `service.po.write` (Admin / Executive); generic writes to POs, lines and credits refused; POs and lines synced and readable; the demo isolation check treats both as tenant rows.
+
+**Found on the way.** Hiding a cost column was not enough: a Manager could still filter by it and learn the value. Closed for POs, and for the price book and service lines, which had the same gap. `verify-isolation.test.js` was not in `npm test`; it is now.
+
+**Corrected.** `service-workflows.md` §7.5, D-065 and the discovery doc said an Acumatica PO push shipped in Phase 1. Only the commission engine exists. The 406 outage of this morning is in the commission PO runbook.
+
+**Tests.** Full suite 2,479: 2,476 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
+
 ## 2026-12-21 — "Request a change": the Harmon pilot's backend (D-098) — on `feature/change-requests`, not deployed
 
 **Asked (Tim).** A Super Admin photographs the page, marks it up, says what they want, and it reaches Constructive Operations. Intake only. The contract is `docs/sundial-template/CHANGE-REQUESTS.md` section 4, so the module ports to the template.

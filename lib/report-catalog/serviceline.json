@@ -326,6 +326,19 @@
       ]
     },
     {
+      "column": "covered_by_po_sf_id",
+      "sfField": "Covered_By_PO__c",
+      "label": "Covered By PO",
+      "section": "",
+      "type": "reference",
+      "format": null,
+      "pgType": "text",
+      "description": "",
+      "gate": null,
+      "reportable": true,
+      "longText": false
+    },
+    {
       "column": "created_date",
       "sfField": null,
       "label": "Created Date",

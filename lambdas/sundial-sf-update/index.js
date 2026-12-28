@@ -48,7 +48,8 @@ import { REPORT_DATE_FIELDS, readyToBillFromReportDates } from "../../lib/job-st
 // --- Object allowlist (the security spine) ---------------------------------
 // The {object} path param is one of these short keys. Anything else => 400.
 // A caller can never reach a Salesforce object / cache table outside this map.
-// Mirrors sundial-sf-query so reads and writes share one allowlist definition.
+// Mirrors sundial-sf-query so reads and writes share one allowlist definition — except the
+// purchase-order objects, which are readable there and never writable here (PO_OBJECT_KEYS).
 const OBJECT_ALLOWLIST = {
   solar: { sfObject: "Sundial_Solar__c", cacheTable: "sundial_solar_cache" },
   customer: {
@@ -56,7 +57,6 @@ const OBJECT_ALLOWLIST = {
     cacheTable: "sundial_customer_cache",
   },
   roofing: { sfObject: "Sundial_Roofing__c", cacheTable: "sundial_roofing_cache" },
-  po: { sfObject: "Sundial_PO__c", cacheTable: "sundial_po_cache" },
   user: { sfObject: "Sundial_User__c", cacheTable: "sundial_user_cache" },
   // Phase 2 Service Operations (D-072 - the seven-object model; supersedes the
   // D-065 four). Inert until the objects exist in the org and the
@@ -263,6 +263,23 @@ export function callScheduleRefusal(clean) {
       message: "A service call's window and status are changed on the dispatch board: PATCH /service/calls/{id} (move / status), POST /service/calls/{id}/unschedule, POST /service/calls/{id}/cancel.",
     },
   };
+}
+
+/**
+ * D-099 (2026-12-28): purchase orders are written only by their own routes. A PO mirrors a real
+ * Acumatica order, and its status and amounts are a work order's cost, so the generic route
+ * refuses the PO, its lines and its credits for everyone, whatever their level. They are also
+ * absent from OBJECT_ALLOWLIST: nothing below could write one if this refusal were removed.
+ */
+export const PO_OBJECT_KEYS = Object.freeze(["po", "po_line", "po_credit"]);
+export function poWriteRefusal(objectKey) {
+  if (!PO_OBJECT_KEYS.includes(objectKey)) return null;
+  return { status: 400, body: { error: "po_read_only", code: "PO_READ_ONLY", message: "Purchase orders, their lines and their credits cannot be changed through this route." } };
+}
+/** Which PO buys a service line's material decides what the work order costs: same rule. */
+export function coveredByPoRefusal(clean) {
+  if (!keyOf(clean, "Covered_By_PO__c")) return null;
+  return { status: 400, body: { error: "po_read_only", code: "PO_READ_ONLY", field: "Covered_By_PO__c", message: "The PO that covers a line is set on the purchase order, not here." } };
 }
 
 /** Whether the object's describe has this field (any casing). */
@@ -891,6 +908,10 @@ async function handleUpdate({ entry, id, tenantId, fields, describe, cors, objec
     const refused = callScheduleRefusal(clean);
     if (refused) return jsonResponse(refused.status, cors, refused.body);
   }
+  if (objectKey === "serviceline") {
+    const refused = coveredByPoRefusal(clean);
+    if (refused) return jsonResponse(refused.status, cors, refused.body);
+  }
 
   // 4a') D-081 amendment 3 (2026-10-22): a report date set on a job that is still before
   //      Ready to Bill moves it there, in THIS update (lib/job-status.js). Never backwards;
@@ -1050,6 +1071,11 @@ async function handleCreate({ entry, tenantId, fields, describe, cors, objectKey
   // another tenant. (Client__c can never arrive via the body; the blocklist
   // rejects it above, so this assignment is authoritative and un-overridable.)
   const payload = { ...clean, Client__c: tenantId };
+
+  if (objectKey === "serviceline") {
+    const refused = coveredByPoRefusal(payload);
+    if (refused) return jsonResponse(refused.status, cors, refused.body);
+  }
 
   // D-081: a job created through the generic route obeys the same Bill To rule as the
   // estimate Lambda's New Job (the portal does not create jobs here today; this keeps it so).
@@ -1301,8 +1327,10 @@ export const handler = async (event) => {
     const { objectKey, id } = extractRoute(event);
 
     // Allowlist gate — caller can never reach an object outside this map.
+    // A PO key passes only to reach its own refusal, after sign-in and the module gate.
     const entry = objectKey ? OBJECT_ALLOWLIST[objectKey] : null;
-    if (!entry) {
+    const poRefused = poWriteRefusal(objectKey);
+    if (!entry && !poRefused) {
       return jsonResponse(400, cors, {
         error: "unsupported_object",
         code: "OBJECT_NOT_ALLOWED",
@@ -1349,6 +1377,7 @@ export const handler = async (event) => {
       isCreate: method === "POST",
     });
     if (gated) return gated;
+    if (poRefused) return jsonResponse(poRefused.status, cors, poRefused.body);
 
     // COST (2026-10-16, lib/cost-gate.js): Labor_Cost__c / Material_Cost__c on an item and
     // Unit_Labor_Cost__c / Unit_Material_Cost__c on a line, from someone without

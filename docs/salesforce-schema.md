@@ -524,36 +524,51 @@ The PWA has separate tabs/sections for Service and for Install. When a tech open
 
 ### `Sundial_PO__c`
 
-**Purpose:** Purchase orders. Created in Sundial, mirrored to Acumatica. Tracks credits via child `Sundial_PO_Credit__c` records.
+**Purpose:** Purchase orders, to be mirrored to Acumatica. As in the org since 2026-12-28 (D-099, package `salesforce/service-po-2026-12/`). Service work orders only for now; nothing writes one yet.
 
-**Key Fields:**
-- `PO_Number__c` — Auto-number or text from Acumatica
-- `Acumatica_PO_Id__c` — External ID
-- `Vendor_Account__c` — Lookup to standard `Account` (vendors held in standard Account with a "Vendor" record type) OR custom `Sundial_Vendor__c` if we decide to keep vendors out of standard Account
-- `Linked_Solar_Project__c` — Lookup to `Sundial_Solar__c` (one of the four project lookups will be populated)
-- `Linked_Roofing_Project__c` — Lookup to `Sundial_Roofing__c`
-- `Linked_Commercial_Project__c` — Lookup to `Sundial_Commercial__c`
-- `Linked_Service_Ticket__c` — Lookup to `Sundial_Service__c`
-- `PO_Date__c` — Date
-- `Total_Amount__c` — Currency
-- `Status__c` — Picklist: Draft, Pending Sync, Synced, Received, Paid, Closed, Cancelled
-- `Custom_Acumatica_Field__c` — Mirrors Harmon's custom PO field (name and contents TBD during Phase 1 discovery)
-- `Created_By_User__c` — Lookup to `Sundial_User__c`
-- `Notes__c` — Long text
-- `Total_Credits_Amount__c` — Roll-up summary from `Sundial_PO_Credit__c`
-- `Net_Amount__c` — Formula: Total_Amount minus Total_Credits_Amount
-- `Client__c` — Lookup to `Sundial_Tenant__c` (tenant anchor)
+| Field | Type | Notes |
+|---|---|---|
+| `Name` | Auto-number `PO-00001` | The Sundial PO number |
+| `Client__c` | Lookup → `Sundial_Tenant__c`, **required** | Tenant anchor. Until 2026-12-28 it pointed at `Sundial_User__c` |
+| `Service_Job__c` | Lookup → `Sundial_Service_Job__c` | The work order |
+| `Vendor_ID__c`, `Vendor_Name__c` | Text | Acumatica's vendor |
+| `Status__c` | Picklist: Draft, Pending Sync, Synced, Received, Paid, Closed, Cancelled | The PO's life. **Alone decides cost** |
+| `Push_Status__c` | Picklist: Not Sent, Sending, Sent, Failed, Needs Check, Changed in Acumatica | The last exchange with Acumatica. Never decides cost |
+| `Push_Error__c`, `Push_Attempted_At__c` | Long text, date/time | Never an amount in the error: the whole office can read it |
+| `PO_Date__c`, `Notes__c`, `Created_By_User__c` | | |
+| `Total_Amount__c` | Currency | **cost** |
+| `Total_Credits_Amount__c` | Roll-up of the credits | **cost** |
+| `Net_Amount__c` | Formula: total − credits | **cost**; what a PO costs |
+| `Pushed_Amount__c` | Currency | **cost**; what Sundial last sent |
+| `Acumatica_PO_Id__c` | Text(50), external id, **unique** | The Acumatica order number |
+| `Acumatica_PO_Guid__c`, `Acumatica_Status__c`, `Acumatica_Synced_At__c` | | Read back from Acumatica |
+| `Acumatica_Total__c` | Currency | **cost**; read back from Acumatica |
+| `Linked_Solar_Project__c`, `Linked_Commercial_Project__c` | Lookups | Not used by service POs |
+| `Custom_Acumatica_Field__c` | Text(255) | Unused; Harmon has not named the field |
+| `Vendor__c` | Lookup → `Account` | **Unused, left in place** (D-099). The integration user cannot see it |
+
+**cost** = in `lib/cost-gate.js`: hidden without `service.costing.read`. `Linked_Service_Ticket__c` was deleted 2026-12-28.
+
+---
+
+### `Sundial_PO_Line__c` (new 2026-12-28, D-099)
+
+**Purpose:** One line of a PO. Auto-number `POL-00001`; sharing follows the PO.
+
+`Sundial_PO__c` (master-detail) · `Client__c` → `Sundial_Tenant__c` (required) · `Item_Code__c` (the Acumatica InventoryID) · `Description__c` · `Quantity__c` · `Unit_Cost__c` (**cost**, 4 decimals) · `Line_Total__c` (**cost**, formula rounded to the cent) · `Sort_Order__c` · `Acumatica_Line_Guid__c`
+
+`Sundial_Service_Line__c.Covered_By_PO__c` (lookup → `Sundial_PO__c`) says which PO buys that line's material.
 
 ---
 
 ### `Sundial_PO_Credit__c`
 
-**Purpose:** Tracks credits and returns against POs. Solves the Acumatica gap where PO-level credit tracing does not exist natively.
+**Purpose:** Tracks credits and returns against POs. Solves the Acumatica gap where PO-level credit tracing does not exist natively. It has **no `Client__c`**, so it is not cached or listed by the generic routes.
 
 **Key Fields:**
 - `Sundial_PO__c` — Master-Detail to parent PO
 - `Credit_Date__c` — Date
-- `Credit_Amount__c` — Currency
+- `Credit_Amount__c` — Currency (**cost**)
 - `Credit_Reason__c` — Picklist: Return, Damage, Pricing Error, Vendor Adjustment, Other
 - `Description__c` — Text
 - `Vendor_Credit_Reference__c` — Text (vendor's credit memo number)

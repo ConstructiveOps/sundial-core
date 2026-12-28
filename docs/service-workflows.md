@@ -424,13 +424,22 @@ the fallback is "concatenate work notes, office edits", same field, no schema ch
   surfaces known terms from the linked project as context; the office makes the
   billable-vs-warranty call.
 
-### 7.5 POs from tickets
+### 7.5 Purchase orders from a work order (D-099)
 
-[HARMON — Beth's double-entry pain] `Sundial_PO__c` already carries
-`Linked_Service_Ticket__c` and the Acumatica PO push shipped in Phase 1. Phase 2 adds
-the portal affordance: "Create PO" from the ticket's materials context → standard PO
-flow → PO number lands back on the ticket. Near-zero backend cost, retires a manual
-Acumatica round-trip per materials job.
+[HARMON — Beth's double-entry pain] The office writes the PO on the work order; Sundial
+creates it in Acumatica and the PO number lands back on the work order.
+
+> **Corrected 2026-12-28.** This section used to say the Acumatica PO push shipped in Phase 1.
+> It did not: the only PO writer is the commission engine (D-057).
+
+**Built so far: the foundation only** (fields, cache, access, cost gate). There is no route and
+nothing is sent. The model, the two statuses, the cost rule and the push design are **D-099**. In short:
+
+- `Status__c` is the PO's life and alone decides cost. `Push_Status__c` is how the last exchange
+  with Acumatica went and never decides cost.
+- Material cost = the POs that exist in Acumatica, less credits, + the material cost of lines
+  no such PO covers. Drafts and canceled POs cost zero.
+- Writing a PO is Admin / Executive (`service.po.write`). Once sent it is read-only in Sundial.
 
 ---
 

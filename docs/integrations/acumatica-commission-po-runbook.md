@@ -498,6 +498,20 @@ receipts/bills on POs (treat QtyOnReceipts > 0 or Completed as frozen — none o
 POs had any on 2026-10-23); a repeat of the 406 outage (it followed two `$custom` audit-column
 reads — do not repeat those).
 
+### 2026-12-28 — the 406 again, after plain reads
+
+Acumatica's front end answered every request with the IIS `406` page again, partway through a
+read-only investigation (D-099). Several GETs had worked; then a batch of six plain ones (four
+stock items, one vendor, one bill) all got it, and so did one more read made to check. Nothing was
+retried after that. It had recovered by 11:56 AM the same day, with nothing done on our side.
+
+- **This time no `$custom` read came first**, so avoiding those is not enough.
+- The cause is not known. The reads may have triggered it; that is not proven.
+- While it lasts, everything that talks to Acumatica probably fails: Create Project, budget pushes,
+  commission POs. Stop at the first 406 and wait. Do not loop.
+- A `406` is the web server refusing, not Acumatica's answer about a record. A write that gets one
+  must not be read as "it was not created" without looking.
+
 ### The fix as built (2026-10-23, `feature/dealer-terms`, NOT DEPLOYED) — D-057 am. 2
 
 | Plan item | Built as |

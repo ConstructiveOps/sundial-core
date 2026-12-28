@@ -17,7 +17,8 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createFakeIo } from "./fakes.js";
 import { runSeed } from "./run.js";
-import { loadProbe } from "./test-helpers.js";
+import { loadProbe, withServicePo } from "./test-helpers.js";
+import { CATALOG } from "../../lib/report-catalog/index.js";
 import { OBJ, DEMO_USERS_SECRET } from "./policy.js";
 import {
   verify, parseVerifyArgs, findDemoIds, sampleIds, id15, CACHE_OBJECTS, SYNC_ONLY_OBJECTS, RECORD_TABLES, KNOWN_OBJECTS, MAX_SOQL_CHARS,
@@ -51,13 +52,27 @@ function addDealerCacheTable(db) {
   db.tables.set("sundial_dealer_cache", [row]);
 }
 
+/**
+ * The two purchase-order caches (D-099) are not in probe.json either: their columns are the
+ * report catalog's plus the control columns. One Harmon row each.
+ */
+function addPoCacheTables(db) {
+  for (const key of ["po", "po_line"]) {
+    const { cacheTable } = CACHE_OBJECTS[key];
+    const cols = [...new Set([...CATALOG[key].fields.map((f) => f.column), "sf_id", "client_sf_id", "tenant_id", "last_synced_at", "cache_version", "is_stale"])];
+    db.columns.set(cacheTable, new Set(cols));
+    db.tables.set(cacheTable, [{ ...Object.fromEntries(cols.map((c) => [c, null])), sf_id: `a2X7y0000Harmon${key === "po" ? "POA" : "LNA"}`, client_sf_id: PRIMARY, tenant_id: "harmon" }]);
+  }
+}
+
 async function buildWorld({ sync = false, supabase: supabaseOpts = {}, seedArgs = ["--with-files"] } = {}) {
-  const w = createFakeIo(loadProbe());
+  const w = createFakeIo(withServicePo(loadProbe()));
   const code = await runSeed(["--apply", ...seedArgs], w.io);
   assert.equal(code, 0, w.output().split("\n").slice(-20).join("\n"));
   const org = w.org;
   const db = w.supabase;
   addDealerCacheTable(db);
+  addPoCacheTables(db);
   const idmap = w.idmap();
   const demoTenant = idmap.ids.tenant;
 
@@ -220,8 +235,7 @@ test("(1) a clean seeded org, AFTER a cache sync (--after-sync): every check pas
   for (const check of ["A3", "A4", "A6a", "A6b", "B1", "B2", "B3", "B4", "B4a", "C1", "C2", "C3", "C4", "C5"]) {
     assert.ok(of(report, check, "PASS").length >= 1, `${check} passes:\n${x.output()}`);
   }
-  // (probe.json does not carry sundial_po_cache, so the fake project has no such table — the one SKIP.)
-  assert.deepEqual(report.results.filter((r) => r.level === "SKIP").map((r) => `${r.check} ${r.message}`), ["B2 cache table(s) not there, not counted: sundial_po_cache (PGRST205)"]);
+  assert.deepEqual(report.results.filter((r) => r.level === "SKIP").map((r) => `${r.check} ${r.message}`), [], "every cache table is there, the purchase orders' too");
   const cacheable = Object.values(CACHE_OBJECTS).reduce((n, c) => n + x.mine(c.sfObject).length, 0);
   assert.match(of(report, "B1", "PASS")[0].message, new RegExp(`^${cacheable} cache rows exist`));
   assert.ok(x.api.requests.some((r) => r.tenant === x.demoTenant && r.path === "/sf/customer"), "the demo user's lists are read");
@@ -715,7 +729,7 @@ test("(12) no password, token or key appears in the output — lines, results or
 // the script's copies of what the Lambdas and the tables are called
 // ---------------------------------------------------------------------------------------
 test("CACHE_OBJECTS is the OBJECT_ALLOWLIST of cache-sync (sf-query = the same minus the reports-only caches), and every table and column the script reads is in probe.json and sql/", () => {
-  const probe = loadProbe();
+  const probe = withServicePo(loadProbe());
   const allowlistOf = (lambda) => {
     const src = readFileSync(resolve(REPO, "lambdas", lambda, "index.js"), "utf8");
     const block = /const OBJECT_ALLOWLIST = \{([\s\S]*?)\n\};/.exec(src)[1];
@@ -738,6 +752,12 @@ test("CACHE_OBJECTS is the OBJECT_ALLOWLIST of cache-sync (sf-query = the same m
         // Created after the probe (D-089); its DDL in sql/ carries the three columns.
         const ddl = readFileSync(resolve(REPO, "sql", "sundial_dealer_cache.sql"), "utf8");
         for (const c of ["sf_id", "client_sf_id", "tenant_id"]) assert.match(ddl, new RegExp(`^\\s+${c}\\s+text`, "m"), `${cacheTable}.${c}`);
+        continue;
+      }
+      if (cacheTable === "sundial_po_line_cache") {
+        const ddl = readFileSync(resolve(REPO, "sql", "2026-12-28_service_po.sql"), "utf8"); // D-099
+        const body = /create table if not exists public\.sundial_po_line_cache \(([\s\S]*?)\n\);/.exec(ddl)[1];
+        for (const c of ["sf_id", "client_sf_id", "tenant_id"]) assert.match(body, new RegExp(`^\\s+${c}\\s+text`, "m"), `${cacheTable}.${c}`);
         continue;
       }
       // The probe did not look at this table; the live snapshot in sql/ has it.
@@ -775,19 +795,34 @@ test("CACHE_OBJECTS is the OBJECT_ALLOWLIST of cache-sync (sf-query = the same m
   assert.match(board, /maxWindowDays: 42/);
 });
 
-test("the live org's odd corners are handled from the describe: a PO's Client__c is a user lookup, Commercial has no tenant", async () => {
+test("the live org's odd corners are handled from the describe: Commercial has no tenant, a lookup to an object this login cannot see is skipped", async () => {
   const x = await buildWorld();
+  x.org.meta.Sundial_PO__c.fields.Old_Ticket__c = { label: "Old Ticket", type: "reference", createable: true, updateable: true, required: false, referenceTo: ["Sundial_Service__c"] };
   const report = await x.run({ skipApi: true });
   const info = of(report, "A6b", "INFO")[0].message;
   assert.match(info, /Sundial_Commercial__c/);
-  assert.match(info, /Sundial_PO__c \(its Client__c points to Sundial_User__c\)/);
-  assert.ok(x.soql.some((s) => s.startsWith("SELECT Id, Client__c FROM Sundial_PO__c WHERE Client__c IN (")), "so it is checked as an ordinary link to a demo user");
-  assert.ok(!x.soql.some((s) => /FROM Sundial_PO__c WHERE Client__c = /.test(s)), "and never as a tenant");
   assert.match(of(report, "A2", "INFO").map((r) => r.message).join("\n"), /not in this org \(skipped\): Sundial_Service__c/);
-  // A PO that points at a demo user is found.
+});
+
+test("purchase orders and their lines are TENANT rows (D-099): Client__c is the tenant, and a crossing either way is found", async () => {
+  // The primary tenant has a PO; a clean run reads both objects by tenant and passes.
+  const x = await buildWorld();
+  const mine = x.org.insertRaw("Sundial_PO__c", { Name: "PO-00001", Client__c: PRIMARY, Service_Job__c: x.harmon.job });
+  x.org.insertRaw("Sundial_PO_Line__c", { Name: "POL-00001", Client__c: PRIMARY, Sundial_PO__c: mine });
+  const clean = await x.run({ skipApi: true });
+  assertClean(x, clean);
+  assert.doesNotMatch(of(clean, "A6b", "INFO")[0].message, /Sundial_PO/, "not among the objects without a tenant");
+  for (const object of ["Sundial_PO__c", "Sundial_PO_Line__c"]) {
+    assert.ok(x.soql.some((s) => new RegExp(`FROM ${object} WHERE Client__c = '${x.demoTenant}'`).test(s)), `${object} is read by tenant`);
+  }
+  // A primary-tenant PO on a DEMO work order is found from outside.
   const y = await buildWorld();
-  const po = y.org.insertRaw("Sundial_PO__c", { Name: "PO-00001", Client__c: y.idmap.ids["user:dana"] });
-  assertFails(y, await y.run({ skipApi: true }), "A6b", po);
+  const outside = y.org.insertRaw("Sundial_PO__c", { Name: "PO-00002", Client__c: PRIMARY, Service_Job__c: y.mine(OBJ.job)[0].Id });
+  assertFails(y, await y.run({ skipApi: true }), "A6b", outside);
+  // A demo PO on a PRIMARY-tenant work order is found from inside.
+  const z = await buildWorld();
+  const inside = z.org.insertRaw("Sundial_PO__c", { Name: "PO-00003", Client__c: z.demoTenant, Service_Job__c: z.harmon.job });
+  assertFails(z, await z.run({ skipApi: true }), "A6a", inside);
 });
 
 // ---------------------------------------------------------------------------------------

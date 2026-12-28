@@ -464,3 +464,40 @@ test("hideCost: strips the single record and every list row for pricebookitem / 
   const err = resp({ error: "x" }, 404);
   assert.equal(hideCost("pricebookitem", err, false), err);
 });
+
+// D-099 (2026-12-28): what Harmon pays a supplier is cost.
+const poRow = { sf_id: "a2X000000000001AAA", client_sf_id: TENANT, name: "PO-00001", status: "Synced", push_status: "Sent", vendor_name: "V", total_amount: 450, net_amount: 440, total_credits_amount: 10, pushed_amount: 450, acumatica_total: 450, created_date: "2026-12-28T00:00:00Z", last_synced_at: new Date().toISOString(), is_stale: false };
+const PO_AMOUNTS = ["total_amount", "net_amount", "total_credits_amount", "pushed_amount", "acumatica_total"];
+
+test("purchase orders: a Manager's list and record carry no amount; an Admin's do", async () => {
+  resetCtx();
+  ctx.cacheRows = [poRow];
+  ctx.identity = officeIdentity("Manager");
+  let row = JSON.parse((await handler(listEvent("po"))).body).records[0];
+  assert.equal(row.name, "PO-00001");
+  for (const k of PO_AMOUNTS) assert.ok(!(k in row), k);
+  ctx.identity = officeIdentity("Admin");
+  row = JSON.parse((await handler(listEvent("po"))).body).records[0];
+  for (const k of PO_AMOUNTS) assert.equal(row[k], poRow[k], k);
+  const full = { record: { Id: "x", Status__c: "Synced", Total_Amount__c: 450, Net_Amount__c: 440 } };
+  assert.deepEqual(JSON.parse(hideCost("po", { statusCode: 200, headers: {}, body: JSON.stringify(full) }, false).body).record, { Id: "x", Status__c: "Synced" });
+});
+
+test("purchase orders: a Manager may not filter or sort by an amount (the answer would reveal it)", async () => {
+  const { costFilterKey } = await import("./index.js");
+  assert.equal(costFilterKey("po", { field: "Total_Amount__c", value: "450" }), "Total_Amount__c");
+  assert.equal(costFilterKey("po", { "f[net_amount]": "440" }), "net_amount");
+  assert.equal(costFilterKey("po", {}, { "not[total_amount]": ["450"] }), "total_amount");
+  assert.equal(costFilterKey("po_line", { sort: "unit_cost:desc" }), "unit_cost");
+  assert.equal(costFilterKey("po", { field: "Status__c", value: "Synced", sort: "created_date:desc" }), null);
+  assert.equal(costFilterKey("customer", { field: "Total_Amount__c", value: "1" }), null);
+  resetCtx();
+  ctx.cacheRows = [poRow];
+  ctx.identity = officeIdentity("Manager");
+  const ev = { ...listEvent("po"), queryStringParameters: { field: "Total_Amount__c", value: "450" } };
+  const refused = await handler(ev);
+  assert.equal(refused.statusCode, 403);
+  assert.equal(JSON.parse(refused.body).code, "COSTING_FORBIDDEN");
+  ctx.identity = officeIdentity("Admin");
+  assert.notEqual((await handler(ev)).statusCode, 403);
+});

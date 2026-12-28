@@ -388,3 +388,10 @@ test("dealer is a synced object (D-089: the reports-only dealer cache)", async (
   const { OBJECT_ALLOWLIST } = await import("./index.js");
   assert.deepEqual(OBJECT_ALLOWLIST.dealer, { sfObject: "Sundial_Dealer__c", cacheTable: "sundial_dealer_cache" });
 });
+
+test("purchase orders and their lines are synced (D-099); credits are not — they carry no Client__c", async () => {
+  const { OBJECT_ALLOWLIST } = await import("./index.js");
+  assert.deepEqual(OBJECT_ALLOWLIST.po, { sfObject: "Sundial_PO__c", cacheTable: "sundial_po_cache" });
+  assert.deepEqual(OBJECT_ALLOWLIST.po_line, { sfObject: "Sundial_PO_Line__c", cacheTable: "sundial_po_line_cache" });
+  assert.equal(OBJECT_ALLOWLIST.po_credit, undefined);
+});

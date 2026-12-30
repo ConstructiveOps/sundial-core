@@ -1,5 +1,11 @@
 # Sundial — Progress Log
 
+## 2026-12-30 — The first vendor refresh, and the daily one (D-099 am. 3)
+
+**The first Acumatica call of the PO work**, on Tim's go: one manual run of `sundial-cache-sync` `{ "task": "vendors" }` at 11:48 AM Arizona, no `force`, AWS CLI retries off. No tax or vendor run had been refused in the hour before. It came back `ok` in 6 seconds: 950 vendors read, 548 active, none unreadable, none marked inactive. The table holds the same counts.
+
+**The daily copy is on.** `wire-vendor-refresh.ps1 -ManualRunWasOk`: rule `sundial-cache-sync-vendors`, 5:20 AM Arizona, enabled, one target. Its first scheduled run is 2026-12-31. No Acumatica write, no other Acumatica read, no Lambda deploy.
+
 ## 2026-12-28 — Service purchase orders, Phase 2 Part 3: the draft routes (D-099 am. 4) — live
 
 **Built.**

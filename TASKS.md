@@ -21,11 +21,12 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [ ] Deploy `sundial-reports` at a quiet time, on Tim's go; then at most two dashboard loads, a minute apart
 - [x] Deleted-line fix: `deleteLine` and `saveLabor` now remove the line's cached row (`dropCachedLine`). `sundial-service-estimate` deployed, no figure moved — 2026-12-28
 - [x] Lines deleted BEFORE the fix: the service line reconcile removed **43 of 6,857** cached lines (dry run first, then once, no force) — 2026-12-28
-- [~] **Part 2, the vendor and item lists** — merged and deployed; no Acumatica call made yet. Runbook `docs/integrations/acumatica-vendors.md`
+- [~] **Part 2, the vendor and item lists** — merged and deployed; the vendor list is filled and refreshed daily. Runbook `docs/integrations/acumatica-vendors.md`
   - [x] Tim ran `sql/2026-12-28_service_po_items.sql` (true, 0, false, true, 0) — 2026-12-28
   - [x] Merged; `sundial-cache-sync` deployed; one clean 5-minute and one clean 30-minute sync since — 2026-12-28
   - [x] Demo lists seeded for `conops-demo` (10 vendors, 4 items) — 2026-12-28
-  - [ ] The one manual vendor refresh, early morning: **needs a fresh yes from Tim**. Then `.\scripts\wire-vendor-refresh.ps1 -ManualRunWasOk`
+  - [x] The one manual vendor refresh, on Tim's go: ok, 950 read, 548 active, none marked inactive. Daily rule `sundial-cache-sync-vendors` on, 5:20 AM Arizona — 2026-12-30
+  - [ ] Check the first scheduled run (2026-12-31, 5:20 AM Arizona) with the query in the runbook
   - [ ] TIM: fill `sundial_service_po_items` once Harmon finance has answered
 - [~] **Part 3, draft routes** — the backend is live; the portal screen is next
   - [x] Merged (`82f689d`); `Request_Id__c` deployed to Salesforce, no deletions in the package; `sundial-service-po` created and deployed; `sundial-auth-proxy` deployed and sign-in checked; routes wired — 2026-12-28

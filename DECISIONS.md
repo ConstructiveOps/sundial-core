@@ -4452,7 +4452,7 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 3. **A 406 is never retried.** The scheduled run skips the day if the morning's tax refresh was refused; a manual run within an hour of a refusal needs `force`. If the run log cannot be read, Acumatica is not called.
 4. **Items and their subaccounts live in `sundial_service_po_items`**, filled in the Supabase Table Editor: no deploy, and nothing in this public repo. The file creates it empty.
 5. `getAcumaticaEntity` takes an optional `timeoutMs` over the whole call. Without it, nothing changes for the other callers.
-6. The first refresh, and so the schedule, waits for Tim's yes. The wiring script never calls Acumatica.
+6. The first refresh, and so the schedule, waits for Tim's yes. The wiring script never calls Acumatica. **Done 2026-12-30 on Tim's go:** one manual run, `ok` in 6 seconds, 950 vendors read, 548 active, none marked inactive. The daily rule `sundial-cache-sync-vendors` is on.
 
 ### D-099 amendment 4 (2026-12-28): the draft routes
 

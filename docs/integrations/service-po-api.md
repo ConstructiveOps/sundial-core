@@ -97,7 +97,7 @@ A cancel reason goes into the PO's notes, not the feed: people type prices there
 
 ## Good to know
 - **The job costing card names every PO of the work order**, drafts and canceled ones too, in `purchaseOrders` with `counts: false`. None of its figures move. Show such a row as "not counted", or leave it out.
-- The vendor list is empty until the first vendor refresh, and the item list until it is filled in: show both pickers as optional.
+- Harmon's vendor list is filled since 2026-12-30 and refreshed daily. The item list is empty until it is filled in: show both pickers as optional.
 - A create or an edit takes 2 to 3 seconds. Disable the button while it runs.
 - POs may be added to an invoiced, paid or closed work order: supplier bills arrive late. They never change the customer's invoice.
 - An empty vendor or item list still lets a draft save, with both left blank.

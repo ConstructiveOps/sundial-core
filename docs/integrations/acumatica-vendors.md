@@ -7,7 +7,7 @@ subaccount goes in a file here.**
 ## Vendors: a daily copy of Acumatica
 
 - **Task.** `sundial-cache-sync` with `{ "task": "vendors" }` → `public.sundial_acumatica_vendors`. Code: `lib/acumatica-vendors.js`. Primary tenant only.
-- **Schedule.** EventBridge rule `sundial-cache-sync-vendors`, 5:20 AM Arizona, 20 minutes after the tax tables.
+- **Schedule.** EventBridge rule `sundial-cache-sync-vendors`, 5:20 AM Arizona, 20 minutes after the tax tables. On since 2026-12-30. To turn it off: `aws events disable-rule --name sundial-cache-sync-vendors --region us-west-1`
 - **Load.** One sign-in and one Vendor read (four fields, no paging), 60 seconds at most. An expired sign-in adds one more of each.
 - **The picker offers every vendor whose status is Active.** Narrowing by vendor class is a later choice.
 - **Never wiped.** No row is deleted. A failed or empty read, or one with no active vendor, writes nothing. A vendor missing from a good read is marked inactive, unless the read held under 90% of the active vendors we have.
@@ -19,7 +19,7 @@ select ok, finished_at, rows_upserted, error from public.cache_sync_runs
 where object = 'vendors' order by started_at desc limit 3;
 ```
 
-### The first refresh (only on Tim's yes)
+### The first refresh (done 2026-12-30: ok, 950 read, 548 active)
 
 This is the first Acumatica call of the PO work. Early morning, one try. The setting on the first
 line stops the AWS CLI from repeating the request by itself.

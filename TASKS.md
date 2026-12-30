@@ -27,15 +27,24 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
   - [x] Demo lists seeded for `conops-demo` (10 vendors, 4 items) — 2026-12-28
   - [x] The one manual vendor refresh, on Tim's go: ok, 950 read, 548 active, none marked inactive. Daily rule `sundial-cache-sync-vendors` on, 5:20 AM Arizona — 2026-12-30
   - [ ] Check the first scheduled run (2026-12-31, 5:20 AM Arizona) with the query in the runbook
-  - [ ] TIM: fill `sundial_service_po_items` once Harmon finance has answered
+  - [x] `sundial_service_po_items` filled for Harmon (units left blank until the BizRun item check) — 2026-12-30
 - [~] **Part 3, draft routes** — the backend is live; the portal screen is next
   - [x] Merged (`82f689d`); `Request_Id__c` deployed to Salesforce, no deletions in the package; `sundial-service-po` created and deployed; `sundial-auth-proxy` deployed and sign-in checked; routes wired — 2026-12-28
   - [x] Live check on ZZ work order SVC-02402: all passed. `PO-10000` is left canceled — 2026-12-28
   - [ ] Not checked live: that `conops-demo` gets a 404 for a Harmon PO (it was not in the go; covered by tests)
   - [ ] The harmon-crm prompt, from `docs/integrations/service-po-api.md`; then its row in `docs/portal-feature-inventory.md`
 
-**Phase 3, proof** — [ ] settle the sandbox question first; the hand-proof Tim approves; then open `SERVICE_PO_GATE`
-**Harmon to answer** — may Managers write POs? which item code for which purchase, and does roofing material on a service work order stay on subaccount 03? which PO field carries the work order number? (Answered 2026-12-28: `VendorRef` may hold our PO number; no tax on a PO)
+**Phase 3, sending** (plan approved 2026-12-30; D-099 am. 5; the gate stays closed until Part 8)
+- [x] Part 1: finance's answers recorded, docs corrected — 2026-12-30
+- [x] Part 2: the send code, attempts, recovery, both scripts, the SQL file, all with fakes, on `feature/service-po-push` — 2026-12-30
+- [ ] TIM: review the branch. Not merged, not deployed, SQL not run
+- [ ] Part 3, TIM, after the 2026-12-31 BizRun refresh: the BizRun setup (`docs/integrations/service-po-push-runbook.md`)
+- [ ] Part 4: the BizRun item check, TIM fills in the units, the BizRun tests, one test bill entered by finance
+- [ ] Part 5: TIM runs `sql/2026-12-30_service_po_attempts.sql` **before** the next deploy of `sundial-service-po`; then the Lambda's time limit, self-invoke permission, AWS retries off; deploy with the gate closed
+- [ ] Part 6: portal screens; then `sundial-reports` on its own go
+- [ ] Part 7: one real PO on live, approved line by line; finance's yes
+- [ ] Part 8: open `SERVICE_PO_GATE` on the day Harmon picks. Needs first: who types service POs today, and are they Admins or Executives? Managers cannot send for now
+- [ ] For Part 8: the weekly read-only list of service POs typed by hand (not in Part 2, Tim)
 
 ## 2026-12-21 — "Request a change": the Harmon pilot, intake only (D-098)
 

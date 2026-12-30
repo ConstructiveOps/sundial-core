@@ -4464,3 +4464,24 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 6. **`push`, `refresh`, `resolve` and `credits` refuse before the PO is read**: tenant first (`INTEGRATION_NOT_ENABLED`), then the gate (`gate.js`, pinned closed). A test bundles the Lambda and fails if any Acumatica file is in it.
 7. The Lambda gets the shared role and two time limits, none of the estimate Lambda's settings (Tim).
 8. **Open before credits:** the permission set does not cover `Sundial_PO_Credit__c`, and whether a Pending credit already lowers the PO's net is not checked.
+
+### D-099 amendment 5 (2026-12-30): finance's answers for the push, and how Phase 3 sends
+
+Tim approved the Phase 3 plan on 2026-12-30. **This repo is public: no account, subaccount, item code, vendor, price or person's name is written here, in the code, in a test or in a script.** Those live in `sundial_service_po_items`, in Acumatica, or are typed on the command line.
+
+**Finance answered.**
+1. **The work order number goes in the PO's Description**, as "SVC-01234 - Customer last name" (a company customer: its company name). There is no other field for it.
+2. **Our PO number goes in `VendorRef`, and finance overwrites it when entering the bill.** See item 9.
+3. **The subaccount is sent on every line, from our item table**, never left to the item's default. Roofing jobs run by the roofing team have their own; those are not service work orders.
+4. No tax on a PO. **Finance receives the PO when entering the bill, so Received means billed.**
+5. The item list is filled. An item is ready to send only with an account, a subaccount, a tax category and a unit.
+6. **Service POs are Open, never on hold.** The push sends `Hold = false`; a PO that comes back in any other status is reported, never sent again.
+
+**How it sends** (amends items 16 and 17).
+7. **`put_started_at` on the attempt is the line between "never left" and "may exist".** It is stamped by a conditional update immediately before the one PUT, so only one run can stamp it, even if AWS delivers the background event twice. A failure before the stamp always returns the PO to Draft; after it, only a clear refusal (400, 401, 403, 404, 405, 406, 422, 429) does. Anything else is Needs Check.
+8. **One PO, one order, by the database.** The unique index covers `sent` and `adopted` as well as `sending` and `unknown` (`sql/2026-12-30_service_po_attempts.sql`). While an attempt is unsettled, editing, canceling and changing the covered lines are refused, by the attempts table and not only by the PO's status.
+9. **A billed PO cannot be found by `VendorRef`.** A PO whose order number we hold does not care: refresh uses that number. For a lost answer, a second search looks for the same vendor's orders changed since the send whose Description starts with the work order number. **It is only shown to a person, never adopted by itself**, and sending again is refused until each one is picked or ruled out.
+10. **Nothing we send may make Acumatica email a vendor.** The vendor's own email setting is read before each send; if it is on, or cannot be read, the PO is not sent.
+11. BizRun is the proof tenant, reached only by `scripts/service-po-bizrun-proof.mjs` through its own secret. No Lambda ever reads that secret. `GET /Company` does not exist on our endpoint, so the second tenant check is a vendor that exists only in BizRun.
+12. **The PO follows its attempt.** A run that dies leaves the two disagreeing; reading the PO or its work order puts the PO right (`sender.js` `catchUp`), and never sends.
+13. Managers cannot send for now (Tim). Who types service POs today is being found out; it matters only on the opening day.

@@ -33,7 +33,7 @@ Get-Content "$env:TEMP\vendors-out.json"
 
 `"status":"ok"` → `.\scripts\wire-vendor-refresh.ps1 -ManualRunWasOk`. Anything else: stop, do not run it again.
 
-## Items: a table you fill in
+## Items: a table you fill in (Harmon's was filled 2026-12-30)
 
 `public.sundial_service_po_items` (`sql/2026-12-28_service_po_items.sql`, created empty). Edit it in
 the Supabase Table Editor; no deploy.
@@ -43,13 +43,13 @@ the Supabase Table Editor; no deploy.
 | `tenant` | `harmon` |
 | `item_code` | Acumatica's InventoryID, exactly. A stray space is refused |
 | `label` | What the office sees |
-| `account`, `subaccount` | Text, so leading zeros survive. No subaccount = not ready to send |
+| `account`, `subaccount` | Text, so leading zeros survive. Both are sent on every line, never left to the item's default |
 | `tax_category` | Acumatica's category. A PO never carries a tax amount |
-| `uom` | Acumatica's unit |
+| `uom` | Acumatica's purchase unit, exactly. **Still blank for Harmon:** the BizRun item check prints it |
 | `is_active`, `sort_order` | Offered or not, and where in the list |
 
 An empty list still lets a draft save. Sending will refuse a line with no item code, or an item
-with no subaccount.
+with no account, subaccount, tax category or unit.
 
 ## The demo tenant
 

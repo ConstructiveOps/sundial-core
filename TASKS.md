@@ -42,14 +42,14 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Backend on `feature/change-requests`: SQL, `lib/change-requests.js`, `sundial-notify` `requests.js`, `/auth/me` `changeRequests`, the `requests` category, wire script, tests, docs — 2026-12-21
 
 **TIM, in this order:**
-- [ ] 1. Supabase SQL editor: run `sql/2026-12-21_change_requests.sql`. The check at the bottom returns two rows: rls true, policies 0, both `can_read` false
-- [ ] 2. Lambda console → `sundial-notify` → Configuration → Environment variables, add four: `CHANGE_REQUEST_REVIEWERS` = `tim@constructiveoperations.com`, and `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_CONFIG_SET` copied from `sundial-comment-notify`
-- [ ] 3. Lambda console → `sundial-auth-proxy` → add `CHANGE_REQUEST_REVIEWERS` = `tim@constructiveoperations.com` (leave the others as they are)
-- [ ] 4. IAM: nothing to do (checked 2026-12-21: the shared role has `AmazonS3FullAccess` and `AmazonSESFullAccess`)
-- [ ] 5. Merge, then from `C:\Users\TimMurphy\Projects\sundial-core`: `.\deploy.ps1 sundial-notify`, then `.\deploy.ps1 sundial-auth-proxy`
-- [ ] 6. `.\scripts\wire-change-request-routes.ps1`
-- [ ] 7. Run the harmon-crm prompt (notes below)
-- [ ] 8. Send a test request with a picture. In the S3 console open `sfsolproj/SUNDIAL/_requests/…/marked.jpg`, copy its **Object URL** and open it in a private window: it must say AccessDenied. If the picture shows, stop and tell Claude
+- [x] 1. Supabase SQL editor: run `sql/2026-12-21_change_requests.sql`. The check at the bottom returns two rows: rls true, policies 0, both `can_read` false
+- [x] 2. Lambda console → `sundial-notify` → Configuration → Environment variables, add four: `CHANGE_REQUEST_REVIEWERS` = `tim@constructiveoperations.com`, and `EMAIL_FROM`, `EMAIL_REPLY_TO`, `EMAIL_CONFIG_SET` copied from `sundial-comment-notify`
+- [x] 3. Lambda console → `sundial-auth-proxy` → add `CHANGE_REQUEST_REVIEWERS` = `tim@constructiveoperations.com` (leave the others as they are)
+- [x] 4. IAM: nothing to do (checked 2026-12-21: the shared role has `AmazonS3FullAccess` and `AmazonSESFullAccess`)
+- [x] 5. Merge, then from `C:\Users\TimMurphy\Projects\sundial-core`: `.\deploy.ps1 sundial-notify`, then `.\deploy.ps1 sundial-auth-proxy`
+- [x] 6. `.\scripts\wire-change-request-routes.ps1`
+- [x] 7. Run the harmon-crm prompt (notes below)
+- [x] 8. Send a test request with a picture. In the S3 console open `sfsolproj/SUNDIAL/_requests/…/marked.jpg`, copy its **Object URL** and open it in a private window: it must say AccessDenied. If the picture shows, stop and tell Claude — verified 2026-12-30: refused with HTTP 400 InvalidArgument (the object is KMS-encrypted), not the AccessDenied wording; same outcome
 
 **Notes for the harmon-crm prompt:**
 - Shrink each picture to about **1.5 MB** or less (JPEG). The server accepts 4 MB each, but Lambda refuses a whole request over 6 MB before our code sees it, so that failure has no error code

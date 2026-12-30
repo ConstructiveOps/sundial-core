@@ -104,6 +104,8 @@ Tim ran `sql/2026-12-28_service_po.sql` (check 11, 0, 3, 0). Merged to `master` 
 
 **Not done yet.** Nothing is deployed, the SQL has not been run, and that S3 refuses an anonymous read of these pictures has not been seen live: TASKS step 8 checks it.
 
+**Done since: live, verified 2026-12-30.** TASKS steps 1 to 8 are complete: both tables exist with RLS on and 0 policies, both Lambdas have `CHANGE_REQUEST_REVIEWERS`, the routes answer (401 without a sign-in), and a request picture's plain S3 address is refused (HTTP 400 InvalidArgument, because the object is KMS-encrypted; not the AccessDenied wording in step 8, same outcome).
+
 ## 2026-12-21 — Dashboards: Executives get the overview first; a fuller Residential dashboard (D-094 am. 1)
 
 - **Who gets which dashboard.** `pickAssignment` is now user → (an Executive's) access level → department → access level (`LEVELS_BEFORE_DEPARTMENT`). On Harmon 9 Executives move to the Executive overview (8 from Residential, plus Beth Butts from Service); Beth Butts keeps Service by a new user override; Admins and Managers are unchanged. conops-demo: its Executive moves from Residential to the overview.

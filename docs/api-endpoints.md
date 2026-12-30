@@ -1732,7 +1732,7 @@ Runbook: `docs/integrations/acumatica-tax.md`.
 
 ## Service purchase orders (D-099) — `sundial-service-po`
 
-Live since 2026-12-28, drafts only. The contract, with shapes, errors and activity events, is `docs/integrations/service-po-api.md`. Wire script: `scripts/wire-service-po-routes.ps1`.
+Live since 2026-12-28, drafts only. Sending (`/push`, `/refresh`, `/resolve`) is built but not deployed, behind a closed gate; `docs/integrations/service-po-push-runbook.md`. The contract, with shapes, errors and activity events, is `docs/integrations/service-po-api.md`. Wire script: `scripts/wire-service-po-routes.ps1`.
 
 ## Dispatch board — service calls (D-072 amendment 4) — `sundial-service-board`
 

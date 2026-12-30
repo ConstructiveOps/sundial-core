@@ -1,5 +1,19 @@
 # Sundial — Progress Log
 
+## 2026-12-30 — Service purchase orders, Phase 3 Parts 1 and 2: sending, built with fakes (D-099 am. 5) — NOT deployed
+
+On `feature/service-po-push`, for Tim's review. **No Acumatica call, no deploy, no SQL run, no secret, no merge. The gate stays closed.**
+
+**Built.**
+- **One send, once:** `sendAcumaticaOnce` (`lib/acumatica.js`): sign in, stamp, one PUT, no repeat, no redirect.
+- **`sundial-service-po`:** `push`, `refresh`, `resolve` and the background run (`sender.js`, `attempts.js`, `orders.js`, `acumatica.js`). A failure before the stamp returns the PO to Draft; no clear answer is Needs Check. Credits are not built.
+- **While a send is unsettled**, editing, canceling and changing the covered lines are refused, by the attempts table.
+- **`sql/2026-12-30_service_po_attempts.sql`:** four columns and two unique rules. To run before the next deploy of this Lambda.
+- **Two scripts, never run:** the BizRun proof and the one live PO, with their shared, tested guards.
+- Finance's answers in DECISIONS, without a code, a vendor or a price; the runbook.
+
+**Tests.** Full suite 2,582: 2,579 pass; the 3 failures are the ones already failing on `master`, named in TASKS (D-098).
+
 ## 2026-12-30 — The first vendor refresh, and the daily one (D-099 am. 3)
 
 **The first Acumatica call of the PO work**, on Tim's go: one manual run of `sundial-cache-sync` `{ "task": "vendors" }` at 11:48 AM Arizona, no `force`, AWS CLI retries off. No tax or vendor run had been refused in the hour before. It came back `ok` in 6 seconds: 950 vendors read, 548 active, none unreadable, none marked inactive. The table holds the same counts.

@@ -434,12 +434,14 @@ creates it in Acumatica and the PO number lands back on the work order.
 
 **Built so far: the foundation and the cost rule** (`lib/service-material.js`, used by the job
 costing card and the dashboard margin). The draft routes are live
-(`docs/integrations/service-po-api.md`), and nothing is sent. The model, the two statuses, the cost rule and the push design are **D-099**. In short:
+(`docs/integrations/service-po-api.md`). Sending is built but not deployed, behind a closed gate
+(`docs/integrations/service-po-push-runbook.md`). The model, the two statuses, the cost rule and the push design are **D-099**. In short:
 
 - `Status__c` is the PO's life and alone decides cost. `Push_Status__c` is how the last exchange
   with Acumatica went and never decides cost.
 - Material cost = the POs that exist in Acumatica, less credits, + the material cost of lines
   no such PO covers. Drafts and canceled POs cost zero.
+- Once sent, it is never sent again by itself: no clear answer = Needs Check, for a person.
 - Writing a PO is Admin / Executive (`service.po.write`). Once sent it is read-only in Sundial.
 
 ---

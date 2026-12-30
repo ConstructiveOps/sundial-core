@@ -18,7 +18,7 @@ Every route, reads included, needs `service.po.write` (Admin / Executive), liste
 | `POST /service/pos/{id}/cancel` | `{ baseModstamp, reason? }` | `{ po }`. Drafts only. Canceling twice is a `200` |
 | `GET /service/po-vendors?q=&limit=` | | `{ vendors: [{ vendorId, name, vendorClass }], syncedAt }`. 50 by default, 200 at most |
 | `GET /service/po-items` | | `{ items: [{ itemCode, label, uom, readyToSend }] }` |
-| `POST /service/pos/{id}/push`, `/refresh`, `/resolve`, `/credits` | | closed, see below |
+| `POST /service/pos/{id}/push`, `/refresh`, `/resolve`, `/credits` | | closed, see "The closed gate" and "Sending" |
 
 **Create body.** Only `requestId` is required.
 
@@ -84,6 +84,33 @@ Removed lines and billed time are left out. **`materialCost` (the whole line) is
 `push`, `refresh`, `resolve` and `credits` always refuse: `403 INTEGRATION_NOT_ENABLED` for a tenant without Acumatica, else `409 SERVICE_PO_GATE_CLOSED`, "Sending purchase orders is not turned on yet."
 **Do not draw buttons for them.** Show one line on a draft: "Drafts are saved here. Sending to Acumatica is not turned on yet."
 
+## Sending (built, not deployed; the gate is closed)
+Build no screen on this before Part 6. How it works and how it is proven: `docs/integrations/service-po-push-runbook.md`.
+
+| | Body | Answer |
+|---|---|---|
+| `POST /service/pos/{id}/push` | `{ baseModstamp }` | `202 { po }`, Pending Sync / Sending. The send goes on in the background: read the PO every few seconds until `pushStatus` is no longer Sending (up to 3 minutes) |
+| `POST /service/pos/{id}/refresh` | `{}` | `{ po }`, read back from Acumatica by its order number |
+| `POST /service/pos/{id}/resolve` | `{ action: "look" }` | `{ result, orders, po }` |
+| | `{ action: "adopt", orderNumber }` | the same; the order must be this vendor's, with our PO number or this work order's number |
+| | `{ action: "not_there", confirm: true, ruledOut: [orderNumber] }` | the same; back to Draft. Sending again is another `push` |
+
+- **New on the list:** `sendingEnabled`. Draw the Send button only when it is `true`.
+- **New on a PO:** `pushError` (a sentence, shown as it is), `pushedAt`, `acumatica: { orderNumber, status, readAt } | null`. With Needs Check, `GET /service/pos/{id}` and `resolve` add `check: { sentAt, sentBy, canSendAgainAt, lastLookAt, lastLookResult }`.
+- **`pushStatus`:** Not Sent, Sending, Sent, Failed (it is a draft again), Needs Check, Changed in Acumatica.
+- **`result`:** `found` (taken), `several` or `possible` (a person picks from `orders`), `none`, `not_there`. An order: `{ orderNumber, status, date, total, description, vendorRef, matchedBy: "vendorRef" | "workOrder", canceled }`.
+
+| | Code | |
+|---|---|---|
+| 400 | `PO_INCOMPLETE` (+ `missing`), `ITEM_NOT_READY` (+ `itemCodes`) | nothing was sent |
+| 400 | `CONFIRM_REQUIRED`, `ACTION_INVALID` | |
+| 409 | `PO_SENDING` | being sent, or already sent: reload. An edit or a cancel can get it too |
+| 409 | `NOTHING_TO_SETTLE`, `PO_NOT_SENT` | reload |
+| 409 | `TOO_SOON` (+ `canSendAgainAt`), `ORDERS_FOUND` (+ `orders`) | not yet; pick or rule out |
+| 409 | `ORDER_NOT_A_MATCH`, `ORDER_TAKEN`, `ORDER_NOT_FOUND` | |
+| 502 | `SEND_NOT_STARTED` | nothing was sent: reload, then try again |
+| 502 | `ACUMATICA_UNAVAILABLE` | nothing was changed |
+
 ## Activity events
 On the work order's feed (`GET /service/jobs/{id}/activity`), `record_type: "po"`. **Never an amount.**
 
@@ -92,12 +119,16 @@ On the work order's feed (`GET /service/jobs/{id}/activity`), `record_type: "po"
 | `po_created` | `{ poNumber, vendor, lineCount, covers: [{ id, description }] }` |
 | `po_updated` | `{ poNumber, vendor, changed: ["vendor", "poDate", "notes", "lines", "covers"], covered?, uncovered? }` |
 | `po_canceled` | `{ poNumber, vendor, uncovered }` |
+| `po_sent` | `{ poNumber, vendor, orderNumber, found? }` (`found`: a lost answer, looked up) |
+| `po_not_sent` | `{ poNumber, vendor, confirmed? }` (`confirmed`: a person said it is not in Acumatica) |
+| `po_needs_check` | `{ poNumber, vendor }` |
+| `po_refreshed` | `{ poNumber, vendor, status }` |
 
 A cancel reason goes into the PO's notes, not the feed: people type prices there.
 
 ## Good to know
 - **The job costing card names every PO of the work order**, drafts and canceled ones too, in `purchaseOrders` with `counts: false`. None of its figures move. Show such a row as "not counted", or leave it out.
-- Harmon's vendor list is filled since 2026-12-30 and refreshed daily. The item list is empty until it is filled in: show both pickers as optional.
+- Harmon's vendor list is filled since 2026-12-30 and refreshed daily. Harmon's item list is filled too (2026-12-30). A new tenant's may be empty: show both pickers as optional.
 - A create or an edit takes 2 to 3 seconds. Disable the button while it runs.
 - POs may be added to an invoiced, paid or closed work order: supplier bills arrive late. They never change the customer's invoice.
 - An empty vendor or item list still lets a draft save, with both left blank.

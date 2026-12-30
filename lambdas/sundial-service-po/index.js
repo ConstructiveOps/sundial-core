@@ -1,4 +1,4 @@
-// sundial-service-po — purchase orders on a service work order (D-099, Phase 2: drafts).
+// sundial-service-po — purchase orders on a service work order (D-099).
 //
 //   GET   /service/jobs/{id}/pos          the work order's POs, and the lines a PO may cover
 //   POST  /service/jobs/{id}/pos          a new draft
@@ -7,12 +7,16 @@
 //   POST  /service/pos/{id}/cancel        cancel a draft
 //   GET   /service/po-vendors?q=&limit=   the vendor picker
 //   GET   /service/po-items               the item picker
-//   POST  /service/pos/{id}/push | refresh | resolve | credits   closed (gate.js)
+//   POST  /service/pos/{id}/push          send it to Acumatica      }
+//   POST  /service/pos/{id}/refresh       read it back               } closed (gate.js)
+//   POST  /service/pos/{id}/resolve       settle a lost answer       }
+//   POST  /service/pos/{id}/credits       not built                 }
+//   { task: "send-po", … }                this Lambda calling itself: the one send (sender.js)
 //
 // The contract for the portal is docs/integrations/service-po-api.md.
 //
-// NOTHING HERE CAN REACH ACUMATICA. No Acumatica code is in this bundle (test.js checks the
-// bundle), and the four closed routes answer before the PO is read.
+// WHILE THE GATE IS CLOSED NOTHING HERE REACHES ACUMATICA: the four routes answer before the PO
+// is read, and the background send returns its PO to Draft. Only acumatica.js talks to it.
 //
 // ACCESS. Every route, reads included, needs service.po.write (lib/access.js), always
 // enforced. Every query carries the caller's Client__c: another tenant's record is a 404.
@@ -36,7 +40,12 @@ import { withRecordLock, RecordLockTimeout } from "../../lib/record-lock.js";
 import { EVENTS, recordActivity } from "../../lib/service-activity.js";
 import { poCounts } from "../../lib/service-material.js";
 import { SERVICE_PO_GATE } from "./gate.js";
+import { LambdaClient, InvokeCommand } from "@aws-sdk/client-lambda";
 import { PoError, parseBody, parseRequestId, totalOf, lineCents, missingToSend } from "./rules.js";
+import { createAcumatica } from "./acumatica.js";
+import { createLedger } from "./attempts.js";
+import { buildOrder, itemReady, orderDescription, orderCents } from "./orders.js";
+import { createSender, SEND_AGAIN_AFTER_MS } from "./sender.js";
 
 export const ACTION = "service.po.write";
 const COSTING_READ = "service.costing.read";
@@ -54,6 +63,7 @@ const SAVE_TIMEOUT_MS = 10_000;
 const SF_ID_RE = /^[a-zA-Z0-9]{15}(?:[a-zA-Z0-9]{3})?$/;
 const PO_FIELDS =
   "Id, Name, Service_Job__c, Status__c, Push_Status__c, Acumatica_PO_Id__c, Vendor_ID__c, Vendor_Name__c, PO_Date__c, Notes__c, " +
+  "Push_Error__c, Push_Attempted_At__c, Acumatica_Status__c, Acumatica_Synced_At__c, " +
   "Total_Amount__c, Total_Credits_Amount__c, Net_Amount__c, SystemModstamp, Created_By_User__r.First_Name__c, Created_By_User__r.Last_Name__c";
 
 const ROUTES = [
@@ -62,7 +72,10 @@ const ROUTES = [
   ["GET", /^\/service\/pos\/([^/]+)\/?$/, "read"],
   ["PATCH", /^\/service\/pos\/([^/]+)\/?$/, "update"],
   ["POST", /^\/service\/pos\/([^/]+)\/cancel\/?$/, "cancel"],
-  ["POST", /^\/service\/pos\/([^/]+)\/(?:push|refresh|resolve|credits)\/?$/, "acumatica"],
+  ["POST", /^\/service\/pos\/([^/]+)\/push\/?$/, "push"],
+  ["POST", /^\/service\/pos\/([^/]+)\/refresh\/?$/, "refresh"],
+  ["POST", /^\/service\/pos\/([^/]+)\/resolve\/?$/, "resolve"],
+  ["POST", /^\/service\/pos\/([^/]+)\/credits\/?$/, "credits"],
   ["GET", /^\/service\/po-vendors\/?$/, "vendors"],
   ["GET", /^\/service\/po-items\/?$/, "items"],
 ];
@@ -88,8 +101,24 @@ const holds = (line) => !!line.Covered_By_PO__c && line.Covered_By_PO__r?.Status
 const isDraft = (po) => po.Status__c === "Draft" && !po.Acumatica_PO_Id__c && !["Sending", "Sent", "Needs Check"].includes(po.Push_Status__c);
 const words = (s) => (s ? String(s).replace(/\s+/g, " ").trim().slice(0, 200) : null);
 
-export function createHandler(overrides = {}) {
-  const d = { resolveIdentity, sfQuery, sfSaveAll, getSupabaseClient, gate: SERVICE_PO_GATE, lock: withRecordLock, can: canAction, ...overrides };
+/** The event this Lambda sends itself. */
+export const SEND_TASK = "send-po";
+let lambda = null;
+/** Sent once: the SDK's own retry could queue it twice. */
+async function invokeSelf(payload) {
+  lambda ??= new LambdaClient({ maxAttempts: 1 });
+  await lambda.send(new InvokeCommand({ FunctionName: process.env.AWS_LAMBDA_FUNCTION_NAME, InvocationType: "Event", Payload: Buffer.from(JSON.stringify(payload)) }));
+}
+const arizonaToday = (ms) => new Date(ms - 7 * 3600 * 1000).toISOString().slice(0, 10); // no daylight saving
+
+export const createHandler = (overrides) => createService(overrides).handler;
+
+/** The handler, plus the pieces scripts/service-po-live-one.mjs runs by hand. */
+export function createService(overrides = {}) {
+  const d = {
+    resolveIdentity, sfQuery, sfSaveAll, getSupabaseClient, gate: SERVICE_PO_GATE, lock: withRecordLock, can: canAction,
+    acumatica: createAcumatica(), invokeSelf, sleep: (ms) => new Promise((r) => setTimeout(r, ms)), now: () => Date.now(), ...overrides,
+  };
 
   // --- reads (Salesforce, always live) -------------------------------------------------
 
@@ -241,13 +270,163 @@ export function createHandler(overrides = {}) {
     return full.view;
   }
 
+  // --- sending (D-099, Phase 3) --------------------------------------------------------------
+
+  const ledgerOf = (ctx) => createLedger({ getSupabaseClient: d.getSupabaseClient, tenantId: ctx.tenantId, slug: ctx.slug, now: d.now });
+
+  /** Where the sender keeps a PO's state: Salesforce, the activity feed and the cache flag. */
+  const recordsOf = (ctx) => ({
+    async mark(attempt, fields, { sentLines } = {}) {
+      const nodes = [{ ref: "po", method: "PATCH", sfObject: PO, id: attempt.po_sf_id, fields }];
+      if (sentLines?.some((l) => l?.id)) {
+        const rows = await poLines(ctx, `Sundial_PO__c = '${soqlEscapeString(attempt.po_sf_id)}'`);
+        rows.forEach((r, i) => { if (sentLines[i]?.id) nodes.push({ ref: `line${i}`, method: "PATCH", sfObject: PO_LINE, id: r.Id, fields: { Acumatica_Line_Guid__c: sentLines[i].id } }); });
+      }
+      await save(nodes);
+      await refreshCache(ctx, { poId: attempt.po_sf_id });
+    },
+    event: (attempt, event, details = {}) =>
+      recordActivity(d.getSupabaseClient, {
+        tenantId: ctx.tenantId, tenantSlug: ctx.slug, event, recordType: "po", recordSfId: attempt.po_sf_id, jobSfId: attempt.job_sf_id,
+        estimateSfId: attempt.sent?.estimateId ?? null, actor: ctx.actor, details: { poNumber: attempt.vendor_ref, vendor: attempt.sent?.vendorName ?? null, ...details },
+      }),
+    /** Which of these Acumatica orders already belong to one of our POs. */
+    async taken(orderNumbers) {
+      if (!orderNumbers.length) return new Set();
+      const rows = await d.sfQuery(`SELECT Id, Acumatica_PO_Id__c FROM ${PO} WHERE ${own(ctx)} AND Acumatica_PO_Id__c IN (${orderNumbers.map((n) => `'${soqlEscapeString(n)}'`).join(", ")})`);
+      return new Set((rows || []).map((r) => r.Acumatica_PO_Id__c));
+    },
+  });
+  const senderOf = (ctx) => createSender({ acumatica: d.acumatica, ledger: ledgerOf(ctx), records: recordsOf(ctx), sleep: d.sleep, now: d.now });
+
+  /** The order as it would be sent. Everything it needs that is missing is refused here. */
+  async function prepare(ctx, job, row, lines) {
+    const codes = [...new Set(lines.map((l) => l.Item_Code__c))];
+    const supabase = await d.getSupabaseClient();
+    const [items, customers] = await Promise.all([
+      supabase.from(ITEMS).select("item_code, account, subaccount, tax_category, uom").eq("tenant", ctx.slug).eq("is_active", true).in("item_code", codes),
+      d.sfQuery(`SELECT Id, Sundial_Customer__r.Name, Sundial_Customer__r.Last_Name__c, Sundial_Customer__r.First_Name__c, Sundial_Customer__r.Is_Company__c, Sundial_Customer__r.Company_Name__c FROM ${JOB} WHERE Id = '${soqlEscapeString(job.Id)}' AND ${own(ctx)} LIMIT 1`),
+    ]);
+    if (items.error) throw new Error(`item list read failed: ${items.error.message}`);
+    const byCode = new Map((items.data || []).map((i) => [i.item_code, i]));
+    const notReady = codes.filter((c) => !itemReady(byCode.get(c)));
+    if (notReady.length) throw new PoError(400, "ITEM_NOT_READY", `Not ready to send in the item list: ${notReady.join(", ")}`, { itemCodes: notReady });
+    const order = buildOrder({
+      po: { number: row.Name, vendorId: row.Vendor_ID__c, poDate: row.PO_Date__c, lines: lines.map((l) => ({ itemCode: l.Item_Code__c, description: l.Description__c, quantity: l.Quantity__c, unitCost: l.Unit_Cost__c })) },
+      items: byCode, today: arizonaToday(d.now()), description: orderDescription(job.Name, customers?.[0]?.Sundial_Customer__r),
+    });
+    return { ...order, jobNumber: job.Name, vendorName: row.Vendor_Name__c ?? null, estimateId: job.Estimate__c ?? null };
+  }
+
+  /**
+   * A PO whose own fields fell behind its attempt (a run that died, a save that failed) is put
+   * right when someone looks at it. Best-effort: a read never fails because of it.
+   * @returns {Promise<boolean>} true when something was written
+   */
+  async function catchUp(ctx, job, pos) {
+    try {
+      const sender = senderOf(ctx);
+      const latest = await ledgerOf(ctx).latest(pos.map((p) => p.Id));
+      let changed = false;
+      for (const po of pos) {
+        if (!sender.isBehind(po, latest.get(po.Id))) continue;
+        changed = (await locked(job.Id, async () => {
+          const [fresh, attempts] = await Promise.all([loadPo(ctx, po.Id), ledgerOf(ctx).latest([po.Id])]);
+          return sender.catchUp(fresh, attempts.get(po.Id));
+        })) || changed;
+      }
+      return changed;
+    } catch (e) {
+      console.error("service-po catch up:", e?.message || String(e));
+      return false;
+    }
+  }
+
+  async function push(ctx, id, body) {
+    const first = await loadPo(ctx, id);
+    const job = await loadJob(ctx, first.Service_Job__c);
+    return locked(job.Id, async () => {
+      const { row, full, canceled } = await draftFor(ctx, first.Id, body?.baseModstamp);
+      if (canceled) throw new PoError(409, "PO_NOT_DRAFT", "Only a draft can be sent.", { status: row.Status__c });
+      const missing = missingToSend(full.view);
+      if (missing.length) throw new PoError(400, "PO_INCOMPLETE", "This purchase order is not complete yet.", { missing });
+      const order = await prepare(ctx, job, row, full.lines);
+      const amount = orderCents(order) / 100;
+      const sender = senderOf(ctx);
+      const attempt = await ledgerOf(ctx).start({ poId: row.Id, jobId: job.Id, vendorRef: row.Name, amount, sent: order, actor: ctx.actor });
+      try {
+        await save([{ ref: "po", method: "PATCH", sfObject: PO, id: row.Id, fields: { Status__c: "Pending Sync", Push_Status__c: "Sending", Push_Error__c: null, Push_Attempted_At__c: new Date(d.now()).toISOString(), Pushed_Amount__c: amount } }]);
+      } catch {
+        await sender.toDraft(attempt, "Salesforce did not save the start of the send.");
+        throw new PoError(502, "SEND_NOT_STARTED", "Salesforce did not save it, so nothing was sent. Reload, then try again.");
+      }
+      try {
+        await d.invokeSelf({ task: SEND_TASK, tenantId: ctx.tenantId, tenantSlug: ctx.slug, attemptId: attempt.id });
+      } catch (e) {
+        console.error("service-po: could not start the send:", e?.name || "error");
+        // Taken back only if no run has begun to send. If one has, it is on its way.
+        if (await sender.toDraft(attempt, "The send could not be started.")) throw new PoError(502, "SEND_NOT_STARTED", "The send could not be started, so nothing was sent. Reload, then try again.");
+      }
+      await refreshCache(ctx, { poId: row.Id });
+      return [202, { po: (await fullPo(ctx, row.Id)).view }];
+    });
+  }
+
+  /** The background run. Everything it needs was saved with the attempt. */
+  async function sendTask(event, context) {
+    const ctx = { tenantId: event.tenantId, slug: event.tenantSlug, actor: { id: null, name: null } };
+    const attempt = ctx.tenantId ? await ledgerOf(ctx).get(event.attemptId) : null;
+    if (!attempt) return { result: "no_attempt" };
+    ctx.actor = { id: attempt.actor_user_sf_id ?? null, name: attempt.actor_name ?? null };
+    const sender = senderOf(ctx);
+    if (!integrationEnabled("acumatica", ctx.slug) || !d.gate.enabled) {
+      return { result: (await sender.toDraft(attempt, "Sending is turned off.")) ? "draft" : "not_ours" };
+    }
+    return sender.run(attempt, () => context?.getRemainingTimeInMillis?.() ?? Infinity);
+  }
+
+  async function refresh(ctx, id) {
+    const first = await loadPo(ctx, id);
+    return locked(first.Service_Job__c, async () => {
+      const row = await loadPo(ctx, first.Id);
+      const attempt = (await ledgerOf(ctx).latest([row.Id])).get(row.Id);
+      if (!row.Acumatica_PO_Id__c || !attempt?.sent) throw new PoError(409, "PO_NOT_SENT", "This purchase order has not been sent.");
+      await senderOf(ctx).refresh(attempt, row);
+      return [200, { po: (await fullPo(ctx, row.Id)).view }];
+    });
+  }
+
+  async function resolve(ctx, id, body) {
+    const action = body?.action;
+    if (!["look", "adopt", "not_there"].includes(action)) throw new PoError(400, "ACTION_INVALID", "action must be look, adopt or not_there.");
+    const first = await loadPo(ctx, id);
+    const job = await loadJob(ctx, first.Service_Job__c);
+    await catchUp(ctx, job, [first]);
+    return locked(job.Id, async () => {
+      const attempt = (await ledgerOf(ctx).latest([first.Id])).get(first.Id);
+      if (attempt?.outcome !== "unknown") throw new PoError(409, "NOTHING_TO_SETTLE", "This purchase order is not waiting for a check. Reload it.");
+      const out = await senderOf(ctx).resolve(attempt, { action, orderNumber: body.orderNumber, confirm: body.confirm === true, ruledOut: Array.isArray(body.ruledOut) ? body.ruledOut.map(String) : [], by: ctx.actor.name });
+      return [200, { ...out, po: await readView(ctx, first.Id) }];
+    });
+  }
+
+  /** One PO for the screen; when it needs a check, with what the check screen shows. */
+  async function readView(ctx, id) {
+    const view = (await fullPo(ctx, id)).view;
+    if (view.pushStatus !== "Needs Check") return view;
+    const a = (await ledgerOf(ctx).latest([id])).get(id);
+    return { ...view, check: a ? { sentAt: a.put_started_at, sentBy: a.actor_name ?? null, canSendAgainAt: new Date(Date.parse(a.put_started_at) + SEND_AGAIN_AFTER_MS).toISOString(), lastLookAt: a.last_lookup_at ?? null, lastLookResult: a.last_lookup_result ?? null } : null };
+  }
+
   // --- routes ----------------------------------------------------------------------------
 
   async function list(ctx, id) {
     const job = await loadJob(ctx, id);
+    const found = await d.sfQuery(`SELECT ${PO_FIELDS} FROM ${PO} WHERE ${own(ctx)} AND Service_Job__c = '${soqlEscapeString(job.Id)}' ORDER BY CreatedDate DESC, Id DESC`);
+    const changed = await catchUp(ctx, job, found);
     const byJob = soqlEscapeString(job.Id);
     const [pos, lines, jobLines] = await Promise.all([
-      d.sfQuery(`SELECT ${PO_FIELDS} FROM ${PO} WHERE ${own(ctx)} AND Service_Job__c = '${byJob}' ORDER BY CreatedDate DESC, Id DESC`),
+      changed ? d.sfQuery(`SELECT ${PO_FIELDS} FROM ${PO} WHERE ${own(ctx)} AND Service_Job__c = '${byJob}' ORDER BY CreatedDate DESC, Id DESC`) : found,
       poLines(ctx, `Sundial_PO__r.Service_Job__c = '${byJob}'`),
       linesOfJob(ctx, job),
     ]);
@@ -255,6 +434,7 @@ export function createHandler(overrides = {}) {
     return [200, {
       jobId: job.Id,
       jobNumber: job.Name,
+      sendingEnabled: d.gate.enabled === true && integrationEnabled("acumatica", ctx.slug),
       pos: pos.map((p) => poView(p, lines.filter((l) => l.Sundial_PO__c === p.Id), jobLines.filter((l) => l.Covered_By_PO__c === p.Id))),
       coverableLines: jobLines
         .filter((l) => job.Estimate__c && l.Estimate__c === job.Estimate__c && l.Stage__c !== "Removed" && l.Source__c !== "Time")
@@ -323,6 +503,8 @@ export function createHandler(overrides = {}) {
     const row = await loadPo(ctx, id);
     if (row.Status__c === "Cancelled") return { row, canceled: true };
     if (!isDraft(row)) throw new PoError(409, "PO_NOT_DRAFT", "Only a draft can be changed.", { status: row.Status__c });
+    // The attempts table has the last word: the PO's own status can fall behind it.
+    if (await ledgerOf(ctx).holds(row.Id)) throw new PoError(409, "PO_SENDING", "This purchase order is being sent, or was sent. Reload it.");
     const full = await fullPo(ctx, id, row);
     if (typeof base !== "string" || base !== row.SystemModstamp) {
       if (!base) throw new PoError(400, "BASE_MODSTAMP_REQUIRED", "baseModstamp is required: send the modstamp of the purchase order you loaded.");
@@ -437,22 +619,31 @@ export function createHandler(overrides = {}) {
 
   async function items(ctx) {
     const supabase = await d.getSupabaseClient();
-    const { data, error } = await supabase.from(ITEMS).select("item_code, label, uom, subaccount").eq("tenant", ctx.slug).eq("is_active", true).order("sort_order", { ascending: true }).order("item_code", { ascending: true });
+    const { data, error } = await supabase.from(ITEMS).select("item_code, label, uom, account, subaccount, tax_category").eq("tenant", ctx.slug).eq("is_active", true).order("sort_order", { ascending: true }).order("item_code", { ascending: true });
     if (error) throw new Error(`item list read failed: ${error.message}`);
     // The account and subaccount are not sent: the screen only needs to know whether they are there.
-    return [200, { items: data.map((i) => ({ itemCode: i.item_code, label: i.label ?? i.item_code, uom: i.uom ?? null, readyToSend: !!i.subaccount })) }];
+    return [200, { items: data.map((i) => ({ itemCode: i.item_code, label: i.label ?? i.item_code, uom: i.uom ?? null, readyToSend: itemReady(i) })) }];
   }
 
-  /** push / refresh / resolve / credits: refused before the PO is read. */
-  function acumatica(ctx) {
+  /** Every route that could reach Acumatica: refused before the PO is read. */
+  const gated = (route) => (ctx, id, body) => {
     if (!integrationEnabled("acumatica", ctx.slug)) return [403, integrationNotEnabledBody("acumatica")];
     if (!d.gate.enabled) throw new PoError(409, "SERVICE_PO_GATE_CLOSED", "Sending purchase orders is not turned on yet.");
-    throw new PoError(501, "NOT_BUILT", "Sending purchase orders is not built yet.");
+    return route(ctx, id, body);
+  };
+  const credits = () => { throw new PoError(501, "NOT_BUILT", "Credits are not built yet."); };
+
+  async function read(ctx, id) {
+    const row = await loadPo(ctx, id);
+    await catchUp(ctx, { Id: row.Service_Job__c }, [row]);
+    return [200, { po: await readView(ctx, row.Id) }];
   }
 
-  const routes = { list, create, read: async (ctx, id) => [200, { po: (await fullPo(ctx, id)).view }], update, cancel, vendors: (ctx, _id, _b, qs) => vendors(ctx, qs), items, acumatica };
+  const routes = { list, create, read, update, cancel, vendors: (ctx, _id, _b, qs) => vendors(ctx, qs), items, push: gated(push), refresh: gated(refresh), resolve: gated(resolve), credits: gated(credits) };
 
-  return async (event) => {
+  const handler = async (event, context) => {
+    // Only this Lambda's own background event looks like this: a web request always has a method.
+    if (event?.task === SEND_TASK && !event.httpMethod && !event.requestContext) return sendTask(event, context);
     const method = httpMethod(event);
     const headers = normalizeHeaders(event?.headers);
     const cors = corsHeaders(headers.origin);
@@ -477,7 +668,7 @@ export function createHandler(overrides = {}) {
     const u = identity.user ?? {};
     const ctx = { tenantId: identity.tenantId, slug: identity.tenantSlug, access, actor: { id: u.id ?? null, name: [u.firstName, u.lastName].filter(Boolean).join(" ") || null } };
     let body = null;
-    if (["create", "update", "cancel"].includes(route.name)) {
+    if (["create", "update", "cancel", "push", "resolve"].includes(route.name)) {
       const parsed = parseJsonBody(event);
       if (!parsed.ok) return jsonResponse(400, cors, { error: "invalid_body", code: "INVALID_BODY", message: "The request body is not valid JSON." });
       body = parsed.data;
@@ -487,12 +678,14 @@ export function createHandler(overrides = {}) {
       return jsonResponse(status, cors, out);
     } catch (e) {
       if (e instanceof PoError) return jsonResponse(e.status, cors, { error: e.code.toLowerCase(), code: e.code, message: e.message, ...e.extra });
+      if (e?.code === "ACUMATICA_READ_FAILED") return jsonResponse(502, cors, { error: "acumatica_unavailable", code: "ACUMATICA_UNAVAILABLE", message: "Acumatica could not be read. Nothing was changed. Try again in a few minutes." });
       if (e instanceof RecordLockTimeout) return jsonResponse(409, cors, { error: "record_locked", code: "RECORD_LOCKED", message: "Someone is saving a purchase order on this work order. Try again in a moment." });
       console.error(`service-po ${route.name} error:`, JSON.stringify({ message: e?.message || String(e), status: e?.sfStatus ?? null, code: e?.code ?? null }));
       if (e?.sfStatus || isTimeout(e)) return jsonResponse(502, cors, { error: "salesforce_error", code: "SALESFORCE_ERROR", message: "Salesforce could not be read. Nothing was changed." });
       return jsonResponse(500, cors, { error: "server_error" });
     }
   };
+  return { handler, loadPo, loadJob, fullPo, prepare, push, sendTask, readView };
 }
 
 /** One PO as the portal gets it. */
@@ -511,6 +704,9 @@ export function poView(po, lines, covers) {
     credits: po.Total_Credits_Amount__c ?? 0,
     net: po.Net_Amount__c ?? 0,
     countsAsCost: poCounts(po.Status__c),
+    pushError: po.Push_Error__c ?? null,
+    pushedAt: po.Push_Attempted_At__c ?? null,
+    acumatica: po.Acumatica_PO_Id__c ? { orderNumber: po.Acumatica_PO_Id__c, status: po.Acumatica_Status__c ?? null, readAt: po.Acumatica_Synced_At__c ?? null } : null,
     lines: lines.map((l) => ({
       id: l.Id, itemCode: l.Item_Code__c ?? null, description: l.Description__c ?? null,
       quantity: l.Quantity__c ?? 0, unitCost: l.Unit_Cost__c ?? 0, lineTotal: l.Line_Total__c ?? 0,

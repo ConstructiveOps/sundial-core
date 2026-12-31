@@ -877,7 +877,8 @@ export function createInvoiceHandlers(d, h) {
       // The estimate is now the invoice's frozen source: lock it; the job moves on.
       // …with the totals, rate and jurisdiction the invoice froze, so the two documents agree.
       await d.sfUpdateRecord(ESTIMATE_SF_OBJECT, est.Id, { Status__c: "Invoiced", ...totals.fields, Tax_Rate__c: totals.tax.rate, Tax_Jurisdiction__c: totals.tax.label });
-      Object.assign(est, { Tax_Rate__c: totals.tax.rate, Tax_Jurisdiction__c: totals.tax.label });
+      // The markup too: the invoice PDF spreads it only when the estimate has one (D-072 am. 24).
+      Object.assign(est, { Tax_Rate__c: totals.tax.rate, Tax_Jurisdiction__c: totals.tax.label, Markup_Amount__c: totals.markupAmount });
       // …and each line's EFFECTIVE tax category (D-083), so the job's Bill To no longer moves it.
       const frozenCategories = [];
       for (const lt of totals.lineTotals) {

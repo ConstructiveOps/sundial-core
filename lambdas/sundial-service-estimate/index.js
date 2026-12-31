@@ -1778,8 +1778,10 @@ export function createHandler(deps = {}) {
       let pdfBytes = null;
       let pdfKey = null;
       let pdfError = null;
+      let fingerprint = null; // what this version says (D-072 am. 24): the page links this PDF only while it still says it
       try {
         const model = buildEstimateModel({ estimate: docEstimate, lines, totals, brand, payer: recs.payer, options: { mode: "customer", acceptUrl: url || undefined } });
+        fingerprint = model.fingerprint;
         pdfBytes = await d.renderPdf(model);
         const key = estimatePdfKey(est.Id, version);
         await d.putObject({ key, body: pdfBytes, contentType: "application/pdf" });
@@ -1807,6 +1809,7 @@ export function createHandler(deps = {}) {
             stage: l.Stage__c,
           })),
         pdfKey,
+        ...(fingerprint ? { fingerprint } : {}),
         // Only when used, so a plain send's entry is what it always was (am. 23).
         ...(followUp ? { followUp } : {}),
         ...(message ? { message } : {}),

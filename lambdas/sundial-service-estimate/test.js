@@ -4425,6 +4425,87 @@ test("2026-10-16 markup is a margin number: a Manager never sees it (record, tot
   assert.ok(hasMarkup(r.body), "an Admin's response keeps Markup_Amount__c");
 });
 
+test("D-072 am. 24: send stores the fingerprint and the customer's page matches it; an edit drops the PDF link and refuses the old approval; a markup shows on no document, the first invoice PDF included", async () => {
+  const { createHandler: createPublicHandler } = await import("../sundial-service-public/index.js");
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Pat Example", Primary_Email__c: "pat@example.com", City__c: "Mesa" });
+  const { renderEstimatePdf } = await import("../../lib/estimate-pdf.js");
+  const painted = [];
+  fake.deps.renderPdf = async (m) => (painted.push(m), renderEstimatePdf(m));
+  const h = makeHandler(fake);
+  const created = await call(h, "POST", "/service/jobs", {
+    customer: { id: fake.store.Sundial_Customer__c[0].Id },
+    estimate: { discountScope: "Both", discountType: "Percent", discountValue: 10, markupType: "Percent", markupValue: 10 },
+    lines: [{ description: "Rewire the array", kind: "Labor", unitPrice: 200 }, { description: "Rail clamp", kind: "Material", quantity: 3, unitPrice: 40 }],
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  const est = fake.store.Sundial_Estimate__c[0];
+  const job = fake.store.Sundial_Service_Job__c[0];
+  assert.equal(est.Total__c, 327.02, "the stored total is what it always was");
+
+  const TOKEN = "madeuptokenmadeuptoken01";
+  const page = createPublicHandler({ ...fake.deps, getSecret: async () => ({}), now: () => new Date("2026-09-10T12:00:00Z"), loadTaxTables: async () => TEST_TAX_TABLES, notifier: { toOffice: async () => ({}) } });
+  const open = async () => (await call(page, "GET", `/public/estimates/${TOKEN}`)).body;
+  const sendIt = async () => {
+    const r = await call(h, "POST", `/service/estimates/${est.Id}/send`, {});
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    est.Public_Token__c = TOKEN;
+    return JSON.parse(est.Version_Log__c).at(-1);
+  };
+  const clean = (text, where) => {
+    for (const hidden of ["$200.00", "$120.00", "$40.00", "$320.00", "$28.80"]) assert.ok(!text.includes(hidden), `${where} shows ${hidden}`);
+    assert.ok(!/markup/i.test(text), where);
+    for (const shown of ["$218.00", "$130.80", "$348.80", "$327.02"]) assert.ok(text.includes(shown), `${where} prints ${shown}`);
+  };
+
+  const entry = await sendIt();
+  let p = await open();
+  assert.equal(entry.fingerprint, p.seen, "the PDF and the page say the same");
+  assert.equal(painted.at(-1).fingerprint, p.seen);
+  assert.ok(p.pdfUrl?.endsWith("estimate-v1.pdf"));
+  clean(p.html, "the customer's page");
+  assert.ok(!/markup/i.test(JSON.stringify(p)), "nothing about it in the whole answer");
+  clean((await call(h, "GET", `/service/estimates/${est.Id}/preview`)).body.html, "the office preview");
+
+  // The office edits; the open page is refused, and the old PDF is no longer linked.
+  const line = fake.store.Sundial_Service_Line__c[0];
+  assert.equal((await call(h, "PATCH", `/service/estimates/${est.Id}/lines/${line.Id}`, { description: "Rewire the whole array" })).status, 200);
+  assert.equal((await call(page, "POST", `/public/estimates/${TOKEN}/accept`, { name: "Pat", seen: p.seen })).body.code, "ESTIMATE_CHANGED");
+  p = await open();
+  assert.equal(p.pdfUrl, null);
+  assert.equal((await sendIt()).fingerprint, p.seen, "re-sent as it now stands");
+  p = await open();
+  assert.ok(p.pdfUrl?.endsWith("estimate-v2.pdf"));
+  const ok = await call(page, "POST", `/public/estimates/${TOKEN}/accept`, { name: "Pat", seen: p.seen });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(est.Approved_Amount__c, 327.02);
+
+  // Invoice: the stored markup is blank until the issue writes it, and the first PDF is already right.
+  est.Markup_Amount__c = null;
+  const issued = await call(h, "POST", `/service/jobs/${job.Id}/invoice`, {});
+  assert.equal(issued.status, 201, JSON.stringify(issued.body));
+  assert.deepEqual(painted.at(-1).rows.map((r) => [r.unit, r.amount]), [["$218.00", "$218.00"], ["$43.60", "$130.80"]]);
+  const inv = fake.store.Sundial_Service_Invoice__c[0];
+  assert.deepEqual([inv.Subtotal__c, inv.Total__c], [320, 327.02], "the invoice's stored amounts are unchanged");
+  clean((await call(h, "GET", `/service/invoices/${inv.Id}/preview`)).body.html, "the invoice");
+  await call(h, "PUT", `/service/jobs/${job.Id}/report`, { sections: [{ caption: "Done." }], receipt: true });
+  clean((await call(h, "GET", `/service/jobs/${job.Id}/report/preview`)).body.html, "the job report");
+  await call(h, "PUT", `/service/jobs/${job.Id}/photo-report`, { cover: { scope: "Done." }, sections: [], receipt: true });
+  clean((await call(h, "GET", `/service/jobs/${job.Id}/photo-report/preview`)).body.html, "the photo report");
+});
+
+test("a send whose PDF cannot be stored still records what was sent", async () => {
+  const fake = fakeSalesforce();
+  await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Pat Example", Primary_Email__c: "pat@example.com" });
+  const h = makeHandler(fake);
+  const c = await call(h, "POST", "/service/estimates", { customer: { id: fake.store.Sundial_Customer__c[0].Id }, lines: [{ description: "Truck roll", kind: "Labor", unitPrice: 275 }] });
+  fake.putFails = true;
+  assert.equal((await call(h, "POST", `/service/estimates/${c.body.id}/send`, {})).status, 200);
+  const entry = JSON.parse(fake.store.Sundial_Estimate__c[0].Version_Log__c)[0];
+  assert.equal(entry.pdfKey, null);
+  assert.match(entry.fingerprint, /^e1:/);
+});
+
 test("GET /service/estimates/{id}/pdf (2026-10-22): the PDF as it stands — DRAFT watermark, base64 JSON, no version / file / status change; PREVIEW once sent; 403 without the action", async () => {
   const fake = fakeSalesforce();
   await fake.deps.sfCreateRecord("Sundial_Customer__c", { Client__c: TENANT, Name: "Pd", Primary_Email__c: "pd@example.com" });

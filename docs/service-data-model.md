@@ -118,7 +118,7 @@ Job status therefore **drops** `Estimate Sent` / `Estimate Approved` (those were
 
 ### 3.4 Versions **[Tim: "latest estimate amounts"; Recommended shape]**
 
-Each **Send** increments `Version__c`, renders the PDF to `SUNDIAL/{estimateId}/estimate-v{n}.pdf`, and appends one entry to `Version_Log__c` (append-only JSON, same discipline as `Clock_Intervals__c`): `{version, sentAt, sentBy, total, lineCount, lines:[{itemCode, itemVersion, desc, qty, unitPrice, kind}], pdfKey}`. That is the whole version system — no Version object, and line deletes stay allowed because the log already holds what each sent version contained.
+Each **Send** increments `Version__c`, renders the PDF to `SUNDIAL/{estimateId}/estimate-v{n}.pdf`, and appends one entry to `Version_Log__c` (append-only JSON, same discipline as `Clock_Intervals__c`): `{version, sentAt, sentBy, total, lineCount, lines:[{itemCode, itemVersion, desc, qty, unitPrice, kind}], pdfKey, fingerprint}` (`fingerprint` since D-072 am. 24: what the version says). That is the whole version system — no Version object, and line deletes stay allowed because the log already holds what each sent version contained.
 
 ### 3.5 Hosted estimate page = the payment link **[9/9 meeting]**
 

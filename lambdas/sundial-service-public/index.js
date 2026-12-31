@@ -4,7 +4,8 @@
 //   { task: "wifi-sweep" }                    its EventBridge sweep that emails the link
 //   GET  /public/estimates/{token}            the rendered document + status + PDF link (marks Viewed)
 //                                             + `payment` (card on file / deposit / balance — what to offer)
-//   POST /public/estimates/{token}/accept     { name }   → Approved (method Online)
+//   POST /public/estimates/{token}/accept     { name, seen? } → Approved (method Online); a `seen`
+//                                             that is not today's document → 409 ESTIMATE_CHANGED
 //   POST /public/estimates/{token}/decline    { reason } → Declined
 //   POST /public/estimates/{token}/checkout   { kind: setup|deposit|balance } → { url } a Stripe Checkout
 //                                             Session on the tenant's own Stripe account (amendment 8)
@@ -41,7 +42,8 @@ import {
 import { getSupabaseClient as realGetSupabaseClient } from "../../lib/supabase.js";
 import { jobWords } from "../../lib/job-noun.js";
 import { corsHeaders, normalizeHeaders, jsonResponse, parseJsonBody, httpMethod } from "../../lib/http.js";
-import { renderEstimateDocument, DEFAULT_BRAND } from "../../lib/estimate-document.js";
+import { renderEstimateDocument, buildEstimateModel, DEFAULT_BRAND } from "../../lib/estimate-document.js";
+import { toCents as docCents } from "../../lib/estimate-print.js";
 import { billToCustomerLoader, BILL_TO_SELF, payerCustomerIdOf, payerIsHomeowner, payerRecordMissing } from "../../lib/bill-to.js";
 import { EVENTS, recordActivity } from "../../lib/service-activity.js";
 import { computeTotals, lineFromRecord, estimateFromRecord, withStoredTotals, showsStoredTotals } from "../sundial-service-estimate/totals.js";
@@ -151,22 +153,27 @@ function notFound(cors) {
  * The PDF of the version the customer is looking at: the version log's entry for
  * Version__c carries the S3 key the send wrote (null when that send's PDF failed).
  * Public-read bucket, same URL the office's Files tab uses.
+ * Shown only while that PDF says what the page says (D-072 am. 24): the send stored the
+ * document's fingerprint; an entry from before that is held to its total.
+ * @param {{ fingerprint: string, total: number }} page  the document the page shows now
  */
-export function currentPdfUrl(est) {
+export function currentPdfUrl(est, page) {
   try {
     const log = est.Version_Log__c ? JSON.parse(est.Version_Log__c) : [];
     const v = Number(est.Version__c) || 0;
     const entry = Array.isArray(log) ? log.find((e) => Number(e?.version) === v) : null;
-    return entry?.pdfKey ? publicUrlForKey(entry.pdfKey) : null;
+    if (!entry?.pdfKey) return null;
+    const same = entry.fingerprint ? entry.fingerprint === page.fingerprint : entry.total != null && docCents(entry.total) === docCents(page.total);
+    return same ? publicUrlForKey(entry.pdfKey) : null;
   } catch {
     return null;
   }
 }
 
 /** The parts of the estimate the customer page may see (never the internal fields). */
-function publicSummary(est, totals) {
+function publicSummary(est, totals, fingerprint) {
   return {
-    pdfUrl: currentPdfUrl(est),
+    pdfUrl: currentPdfUrl(est, { fingerprint, total: totals.total }),
     number: est.Name ?? null,
     status: est.Status__c ?? null,
     version: Number(est.Version__c) || 0,
@@ -354,14 +361,14 @@ export function createHandler(deps = {}) {
           console.error("public view: payer read failed:", e?.message || e);
         }
       }
-      const { html, title } = renderEstimateDocument({ estimate: est, lines, totals, brand, payer, options: { mode: "customer" } });
+      const { html, title, model } = renderEstimateDocument({ estimate: est, lines, totals, brand, payer, options: { mode: "customer" } });
       let payment = null;
       try {
         payment = await paymentFor(est);
       } catch (e) {
         console.error("public view: payment summary failed:", e?.message || e); // the document still renders
       }
-      return jsonResponse(200, cors, { html, title, ...publicSummary(est, totals), canAccept: canAccept(est), payment });
+      return jsonResponse(200, cors, { html, title, ...publicSummary(est, totals, model.fingerprint), seen: model.fingerprint, canAccept: canAccept(est), payment });
     },
 
     async accept({ cors, token, body }) {
@@ -372,11 +379,22 @@ export function createHandler(deps = {}) {
       if (!name) return jsonResponse(400, cors, { error: "bad_request", code: "NAME_REQUIRED", message: "Please type your name to approve." });
       const lines = await loadLines(est);
       const totals = await totalsFor(est, lines);
+      // The document as it stands now. Brand and payer are not in the fingerprint, so neither is read.
+      const { fingerprint } = buildEstimateModel({ estimate: est, lines, totals, options: { mode: "customer" } });
       if (est.Status__c === "Approved") {
-        return jsonResponse(200, cors, { success: true, alreadyApproved: true, ...publicSummary(est, totals) });
+        return jsonResponse(200, cors, { success: true, alreadyApproved: true, ...publicSummary(est, totals, fingerprint) });
       }
       if (!canAccept(est)) {
         return jsonResponse(409, cors, { error: "not_acceptable", code: "ESTIMATE_NOT_OPEN", status: est.Status__c, message: "This estimate can no longer be approved online. Please contact us." });
+      }
+      // Did the office change it after the customer opened it (D-072 am. 24)? Checked before any
+      // write. Not a lock: an edit landing between the reads above and the writes below still
+      // gets through; Approved_Amount__c then holds the total the customer saw.
+      const seen = body?.seen;
+      if (seen == null || seen === "") {
+        console.warn(`public accept without "seen": ${est.Name ?? "estimate"}`); // a page from before the check
+      } else if (seen !== fingerprint) {
+        return jsonResponse(409, cors, { error: "estimate_changed", code: "ESTIMATE_CHANGED", message: "This estimate was updated after you opened it. Please look over the new version, then approve." });
       }
       const fields = {
         Status__c: "Approved",
@@ -396,7 +414,7 @@ export function createHandler(deps = {}) {
         return jsonResponse(502, cors, { error: "salesforce_error", code: "SALESFORCE_ERROR", message: "We couldn't record your approval. Please try again or contact us." });
       }
       Object.assign(est, fields);
-      await act(est, EVENTS.ESTIMATE_APPROVED, { method: CUSTOMER_APPROVAL_METHOD, approvedBy: name, version: fields.Approved_Version__c, amount: totals.total }, `Customer: ${name}`);
+      await act(est, EVENTS.ESTIMATE_APPROVED, { method: CUSTOMER_APPROVAL_METHOD, approvedBy: name, version: fields.Approved_Version__c, amount: totals.total, fingerprint }, `Customer: ${name}`);
       await notifier.toOffice({
         // Its own switch since 2026-12-08 ("Customer approvals & declines"); the dedupe key keeps
         // its old money: prefix so a replay across the deploy never rings twice.
@@ -411,7 +429,7 @@ export function createHandler(deps = {}) {
       } catch (e) {
         console.error("public accept: payment summary failed:", e?.message || e);
       }
-      return jsonResponse(200, cors, { success: true, ...publicSummary(est, totals), payment });
+      return jsonResponse(200, cors, { success: true, ...publicSummary(est, totals, fingerprint), payment });
     },
 
     /**

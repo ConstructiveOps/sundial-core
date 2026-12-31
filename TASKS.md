@@ -4,6 +4,14 @@ Status markers: `[ ]` TODO · `[x]` DONE · `[~]` IN PROGRESS · `[!]` BLOCKED
 
 Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — BE-owned items: G2 (G2b, G2c), E1.
 
+## 2026-12-31 — Estimate approval check and hidden markup (D-072 am. 24)
+
+- [x] Built and tested on `fix/estimate-approval-and-markup` — 2026-12-31
+- [ ] TIM: review
+- [ ] Merge to `master`. Before deploying, save the live code of `sundial-service-estimate` and `sundial-service-public` (`aws lambda get-function`), so going back is one upload
+- [ ] Deploy both, then check a ZZ estimate: page, PDF, approval
+- [ ] harmon-crm `PublicEstimatePage.tsx`, after the backend: accept sends `seen`; on `ESTIMATE_CHANGED` reload and keep the message on screen. Until then approvals work as before and log one line each
+
 ## 2026-12-28 — Service purchase orders (D-099)
 
 **Phase 1, foundation** (`feature/service-po-foundation`)

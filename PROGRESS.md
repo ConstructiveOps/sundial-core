@@ -1,5 +1,17 @@
 # Sundial — Progress Log
 
+## 2026-12-31 — Estimate approval check and hidden markup (D-072 am. 24) — built, not merged, not deployed
+
+**Built** on `fix/estimate-approval-and-markup`.
+- **`lib/estimate-print.js`**: `spreadMarkup` (the markup shared over the printed lines, exact to the cent) and `estimateFingerprint`.
+- **Public page**: the GET returns `seen`; accept refuses a changed estimate with `409 ESTIMATE_CHANGED` before any write. The approval's activity row keeps the fingerprint. The PDF link shows only while the PDF says what the page says.
+- **Send** stores the fingerprint in the version log. **Invoice issue** hands the markup to the first PDF.
+- Printing only: `totals.js`, stored amounts and the Acumatica numbers are unchanged.
+
+**Proof that documents with no markup did not change.** 3,040 made-up estimates, invoices, job reports and photo reports (240 of them PDFs), including ones whose stored totals do not add up, made by the old and the new code: all identical.
+
+**Tests.** Full suite 2,557: 2,555 pass, 2 fail. Both also fail on untouched `master` and are in TASKS: `growth.test.js` "(c) --apply --customers 150" and the `hcp-import.test.js` dry-run test. A new worktree needs `npm ci` and a copy of the git-ignored `migration/demo/probe.json`, or 47 more demo tests fail.
+
 ## 2026-12-30 — The first vendor refresh, and the daily one (D-099 am. 3)
 
 **The first Acumatica call of the PO work**, on Tim's go: one manual run of `sundial-cache-sync` `{ "task": "vendors" }` at 11:48 AM Arizona, no `force`, AWS CLI retries off. No tax or vendor run had been refused in the hour before. It came back `ok` in 6 seconds: 950 vendors read, 548 active, none unreadable, none marked inactive. The table holds the same counts.

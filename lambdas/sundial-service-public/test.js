@@ -6,6 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHandler, matchRoute } from "./index.js";
 import { tablesFromRows } from "../../lib/tax-zones.js";
+import { computeTotals, lineFromRecord, estimateFromRecord } from "../sundial-service-estimate/totals.js";
 
 // D-083: the job's zone taxes the page. One test zone at the 8.6 these tests always used.
 const TAX_TABLES = tablesFromRows({
@@ -26,7 +27,7 @@ function fake({ status = "Sent", expiresAt = "2026-10-30T00:00:00Z", version = 1
     Deposit_Type__c: "Percent", Deposit_Value__c: 25, Valid_Until__c: "2026-10-12", Approved_At__c: approvedAt,
     Service_Job__c: "SVC000000000000001", Is_Template__c: false,
     // The send wrote v1's PDF; a later version without one must NOT fall back to it.
-    Version_Log__c: JSON.stringify([{ version: 1, pdfKey: "SUNDIAL/EST000000000000001/estimate-v1.pdf" }, { version: 2, pdfKey: null }]),
+    Version_Log__c: JSON.stringify([{ version: 1, total: 405.32, pdfKey: "SUNDIAL/EST000000000000001/estimate-v1.pdf" }, { version: 2, total: 405.32, pdfKey: null }]),
   };
   const lines = [
     { Id: "SL1", Estimate__c: est.Id, Client__c: TENANT, Description__c: "Standard service call", Kind__c: "Labor", Quantity__c: 1, Unit_Price__c: 275, Line_Total__c: 275, Taxable__c: false, Stage__c: "Proposed" },
@@ -133,6 +134,119 @@ test("accept: needs a name; approves online, promotes Proposed lines, writes the
   assert.equal(f.notes[0].title, `Approved online: ${f.est.Name} · ${f.est.Customer_Name_at_Creation__c} — $405.32`);
   assert.equal(f.notes[0].url, `/service/estimates/${f.est.Id}`);
   assert.equal(f.notes[0].dedupeKey, `money:approved:${f.est.Id}:1`);
+});
+
+// ---------------------------------------------------------------------------
+// D-072 amendment 24 (2026-12-31): the page's fingerprint, and the PDF link
+// ---------------------------------------------------------------------------
+/** The office's edit: change the records, then store the new totals, as recomputeAndStore does. */
+function officeEdit(f, change = () => {}) {
+  change(f);
+  const tax = { categoryRates: { RETAIL: 8.6, LABSERV: 0 }, billToType: "Customer" };
+  Object.assign(f.est, computeTotals(f.lines.map(lineFromRecord), estimateFromRecord(f.est, tax)).fields, { Tax_Rate__c: 8.6, Tax_Jurisdiction__c: "Phoenix" });
+}
+async function recordWarnings(fn) {
+  const real = console.warn;
+  const said = [];
+  console.warn = (...a) => said.push(a.join(" "));
+  try {
+    return { result: await fn(), said };
+  } finally {
+    console.warn = real;
+  }
+}
+const path = `/public/estimates/${TOKEN}`;
+
+test("accept: an estimate changed after the page was opened is 409 ESTIMATE_CHANGED with nothing written, logged or sent; after a reload it approves", async () => {
+  const edits = {
+    price: (f) => Object.assign(f.lines[1], { Unit_Price__c: 150, Line_Total__c: 150 }),
+    scope: (f) => (f.est.Scope_Summary__c = "Also the roof."),
+    "line order": (f) => f.lines.reverse(),
+    deposit: (f) => (f.est.Deposit_Value__c = 50),
+    "a line reworded, same total": (f) => (f.lines[0].Description__c = "Extended service call"),
+    "a line removed": (f) => (f.lines[1].Stage__c = "Removed"),
+  };
+  for (const [what, change] of Object.entries(edits)) {
+    const f = fake();
+    officeEdit(f);
+    const h = createHandler(f.deps);
+    const opened = await call(h, "GET", path);
+    assert.match(opened.body.seen, /^e1:[0-9a-f]{64}$/);
+    officeEdit(f, change);
+    const counts = [f.updates.length, f.activity.length, f.notes.length];
+    const r = await call(h, "POST", `${path}/accept`, { name: "Ann Lee", seen: opened.body.seen });
+    assert.equal(r.status, 409, what);
+    assert.deepEqual(r.body, { error: "estimate_changed", code: "ESTIMATE_CHANGED", message: "This estimate was updated after you opened it. Please look over the new version, then approve." });
+    assert.deepEqual([f.updates.length, f.activity.length, f.notes.length], counts, `${what}: no write, no activity, no notification`);
+    assert.equal(f.est.Status__c, "Viewed");
+
+    const reloaded = await call(h, "GET", path);
+    assert.notEqual(reloaded.body.seen, opened.body.seen, what);
+    const ok = await call(h, "POST", `${path}/accept`, { name: "Ann Lee", seen: reloaded.body.seen });
+    assert.equal(ok.status, 200, what);
+    assert.equal(f.est.Approved_Amount__c, reloaded.body.total);
+  }
+});
+
+test("accept: a matching `seen` approves and the activity row keeps it; a missing or blank one approves with a warning; an approved estimate answers alreadyApproved whatever is sent", async () => {
+  const f = fake();
+  officeEdit(f);
+  const h = createHandler(f.deps);
+  const { seen } = (await call(h, "GET", path)).body;
+  const { result, said } = await recordWarnings(() => call(h, "POST", `${path}/accept`, { name: "Ann Lee", seen }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(said, []);
+  assert.equal(f.activity.find((a) => a.event === "estimate_approved").details.fingerprint, seen, "what the customer approved");
+  assert.equal((await call(h, "GET", path)).body.seen, seen, "approving does not change the document");
+  const again = await call(h, "POST", `${path}/accept`, { name: "Ann Lee", seen: "e1:old" });
+  assert.deepEqual([again.status, again.body.alreadyApproved], [200, true]);
+
+  for (const body of [{ name: "Ann Lee" }, { name: "Ann Lee", seen: "" }, { name: "Ann Lee", seen: null }]) {
+    const g = fake();
+    officeEdit(g);
+    const hg = createHandler(g.deps);
+    const r = await recordWarnings(() => call(hg, "POST", `${path}/accept`, body));
+    assert.equal(r.result.status, 200);
+    assert.equal(g.est.Status__c, "Approved");
+    assert.equal(r.said.length, 1);
+    assert.match(r.said[0], /EST-00042$/);
+    assert.ok(!r.said[0].includes(TOKEN) && !r.said[0].includes("Ann"), "no token, no name");
+    assert.equal(g.activity.find((a) => a.event === "estimate_approved").details.fingerprint, seen, "stored even when the page did not send one");
+  }
+  // Anything else is not the document the page showed.
+  const j = fake();
+  officeEdit(j);
+  assert.equal((await call(createHandler(j.deps), "POST", `${path}/accept`, { name: "Ann Lee", seen: 7 })).status, 409);
+});
+
+test("the PDF link shows only while the page says what the PDF says; an older entry is held to its total", async () => {
+  const pdf = "https://sfsolproj.s3.us-west-1.amazonaws.com/SUNDIAL/EST000000000000001/estimate-v1.pdf";
+  const link = async (f) => (await call(createHandler(f.deps), "GET", path)).body.pdfUrl;
+  const withEntry = (f, entry) => (f.est.Version_Log__c = JSON.stringify([{ version: 1, pdfKey: "SUNDIAL/EST000000000000001/estimate-v1.pdf", ...entry }]));
+  const reword = (f) => (f.lines[0].Description__c = "Extended service call");
+
+  const f = fake();
+  officeEdit(f);
+  const { seen, total } = (await call(createHandler(f.deps), "GET", path)).body;
+  withEntry(f, { total, fingerprint: seen });
+  assert.equal(await link(f), pdf);
+  const ok = await call(createHandler(f.deps), "POST", `${path}/accept`, { name: "Ann Lee", seen });
+  assert.equal(ok.body.pdfUrl, pdf, "kept through the approval");
+  assert.equal(await link(f), pdf);
+  officeEdit(f, reword);
+  assert.equal(await link(f), null, "same total, other words: not this PDF");
+
+  // Entries from before the fingerprint.
+  const old = fake();
+  officeEdit(old);
+  withEntry(old, { total });
+  assert.equal(await link(old), pdf);
+  officeEdit(old, (x) => Object.assign(x.lines[1], { Unit_Price__c: 150, Line_Total__c: 150 }));
+  assert.equal(await link(old), null, "the total moved");
+  const none = fake();
+  officeEdit(none);
+  withEntry(none, {});
+  assert.equal(await link(none), null, "no total to compare");
 });
 
 test("accept on a declined/unsent estimate is 409; decline works and refuses after approval", async () => {

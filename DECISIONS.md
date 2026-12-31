@@ -4464,3 +4464,25 @@ The 5-minute sweep in `sundial-notify` gains one step that rings nobody: every *
 6. **`push`, `refresh`, `resolve` and `credits` refuse before the PO is read**: tenant first (`INTEGRATION_NOT_ENABLED`), then the gate (`gate.js`, pinned closed). A test bundles the Lambda and fails if any Acumatica file is in it.
 7. The Lambda gets the shared role and two time limits, none of the estimate Lambda's settings (Tim).
 8. **Open before credits:** the permission set does not cover `Sundial_PO_Credit__c`, and whether a Pending credit already lowers the PO's net is not checked.
+
+---
+
+## D-072 amendment 24 (2026-12-31): the customer approves the version they read; a markup shows on no printed document
+
+**Context.** Two gaps on live service estimates.
+- The office can edit a sent estimate while the customer has it open. The approval then took the new version, which the customer had not seen.
+- The markup is inside Total and in no line, so subtracting the printed numbers revealed it.
+
+**Decision.**
+1. **The page's fingerprint** (`lib/estimate-print.js` `estimateFingerprint`): a hash of what the customer reads, meaning the scope, each row in order, Subtotal, discount, tax with its zone and rate, Total and the deposit. Status, version, dates, the "new" tag, payer, brand and label wording are left out. `GET /public/estimates/{token}` returns it as `seen`; `accept` takes it back. Different → `409 ESTIMATE_CHANGED` before anything is written, logged or sent. Missing or blank → approved as before, with one log line, so the backend can go first.
+   - The approval's activity row keeps the fingerprint approved.
+   - It is a check, not a lock: an edit in the instant between the read and the write still gets through.
+2. **The markup is shared over the printed lines** (`spreadMarkup`), exact to the cent, on the estimate, the invoice, and the receipts of the job report and photo report. Lines = Subtotal, and Subtotal - discount + tax = Total. By line amount, odd cents to the largest remainder; $0 and credit lines stay as typed; with no positive line the first takes it; with no line only the Subtotal moves. A unit price that is no longer a whole number of cents prints blank.
+   - **Only when the estimate's markup amount is above 0.** Imported Housecall Pro estimates and invoices have none and may not add up; they print as they are.
+   - An invoice shares its OWN frozen amounts, never the estimate's of today.
+   - A markup whose lines do not add up to the stored Subtotal prints as stored, with one warning naming the estimate number.
+3. **The page links the version's PDF only while the PDF says what the page says.** Each send stores the fingerprint in its `Version_Log__c` entry; older entries are held to their total.
+
+**Printing only.** Stored lines and totals, `totals.js`, the invoice's stored amounts, the Acumatica numbers, the office's markup control and the cost gate are unchanged. No field, no SQL.
+
+**Known case left alone.** An issued invoice whose estimate is unlocked and edited so its lines no longer add up to the invoice's Subtotal prints as stored until it is reissued. The same is true if the estimate's markup is then removed.

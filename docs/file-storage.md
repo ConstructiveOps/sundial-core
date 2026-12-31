@@ -340,5 +340,5 @@ Same pattern, three more record types. The object keys `estimate`, `job`, `servi
 | `SUNDIAL/{jobId}/…` | Job documents (permits, manufacturer RMAs, partner work orders). | portal upload |
 | `SUNDIAL/{jobId}/photos/{serviceCallId}/…` | Field photos per service call (next increment: the tech PWA). Per-photo flags (customer-visible, report-included) ride on the `sundial_file_metadata` row. | tech PWA |
 
-The job page shows two panels — the job's own folder and the estimate's — so "which version did the customer approve?" is answered without leaving the job. The customer's hosted page links the current version's PDF (`pdfUrl`) from the public-read URL, the same one the Files tab uses.
+The job page shows two panels — the job's own folder and the estimate's — so "which version did the customer approve?" is answered without leaving the job. The customer's hosted page links the current version's PDF (`pdfUrl`), while the estimate still says what that PDF says (D-072 am. 24), from the public-read URL, the same one the Files tab uses.
 

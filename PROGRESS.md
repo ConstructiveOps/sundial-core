@@ -1,6 +1,6 @@
 # Sundial — Progress Log
 
-## 2026-12-31 — Estimate approval check and hidden markup (D-072 am. 24) — live, live check still to do
+## 2026-12-31 — Estimate approval check and hidden markup (D-072 am. 24) — live, live check passed
 
 **Built** on `fix/estimate-approval-and-markup`.
 - **`lib/estimate-print.js`**: `spreadMarkup` (the markup shared over the printed lines, exact to the cent) and `estimateFingerprint`.
@@ -14,7 +14,14 @@
 
 **Live, on Tim's go** (same day). Merged (`ceedab3`), full suite again: 2,555 of 2,557, the same two failures. Live code saved first, both copies matching what AWS was running. Deployed `sundial-service-estimate` at 2:22 PM and `sundial-service-public` at 2:23 PM Arizona. Nothing else.
 
-**After the deploy.** Both functions start and answer: an unknown estimate link gives 404, an office route without a login gives 401. No errors in the logs in the first eight minutes, but those two requests were the only traffic. **The check on a ZZ estimate was not done**, because creating and sending one needs a portal login. It is in TASKS.
+**After the deploy.** Both functions start and answer: an unknown estimate link gives 404, an office route without a login gives 401. No errors in the logs in the first eight minutes, but those two requests were the only traffic. The check on a ZZ estimate followed later that day.
+
+**Live check, ZZ estimate EST-03394, all passed** (made-up amounts, 10% discount, 10% markup, sent with via Manual only).
+- First send: the page and the PDF both print $218.00 + $130.80 = $348.80, less $32.00 = $316.80, the stored total. No original price and no markup amount on either.
+- After a price change: new `seen`, PDF link gone, new total $366.30. Accept with the old `seen`: `409 ESTIMATE_CHANGED`, the estimate and its lines unchanged, no approval in the activity, no notification.
+- Sent again: the PDF link is back and version 2 matches the page.
+- Tax was $0.00, because the test customer has no city. Tax together with a markup is covered by the automated tests only.
+- No accept that could succeed was sent. The estimate is archived. No errors in either log since the deploy.
 
 ## 2026-12-30 — The first vendor refresh, and the daily one (D-099 am. 3)
 

@@ -9,8 +9,9 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 - [x] Built and tested on `fix/estimate-approval-and-markup` — 2026-12-31
 - [x] Reviewed by Tim; merged to `master` (`ceedab3`) — 2026-12-31
 - [x] Live code of both functions saved, then `sundial-service-estimate` and `sundial-service-public` deployed — 2026-12-31
-- [ ] **Live check on a ZZ estimate, NOT done:** it needs a portal login. Labor line, material line × 3, 10% discount, 10% markup, sent with via Manual: `seen` and the PDF link present, lines = Subtotal, no markup on the page or PDF; change a price → `seen` differs, PDF link gone; accept with the old `seen` → 409, still not approved; then archive it. Never send an accept that would succeed (it alerts the office)
-- [ ] Read both functions' logs again after real traffic (only two test requests in the first eight minutes)
+- [x] Live check on ZZ estimate EST-03394: passed, estimate archived, nothing approved, nobody notified — 2026-12-31
+- [ ] Read both functions' logs again after real customer traffic (so far only the tests' requests and one scheduled sweep)
+- [ ] TIM: the check moved the customer "ZZ PORTAL TEST — DO NOT USE" from Service stage Resolved to Estimate Created when the estimate was made. No Lambda writes that value, so it looks like a Salesforce Flow. Left as it is; set it back if it is in the way
 - [ ] harmon-crm `PublicEstimatePage.tsx`, after the backend: accept sends `seen`; on `ESTIMATE_CHANGED` reload and keep the message on screen. Until then approvals work as before and log one line each
 
 ## 2026-12-28 — Service purchase orders (D-099)

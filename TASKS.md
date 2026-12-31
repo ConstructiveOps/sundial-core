@@ -7,9 +7,10 @@ Harmon Phase 1 punchlist: see ../harmon-crm/docs/HARMON_PHASE1_PUNCHLIST.md — 
 ## 2026-12-31 — Estimate approval check and hidden markup (D-072 am. 24)
 
 - [x] Built and tested on `fix/estimate-approval-and-markup` — 2026-12-31
-- [ ] TIM: review
-- [ ] Merge to `master`. Before deploying, save the live code of `sundial-service-estimate` and `sundial-service-public` (`aws lambda get-function`), so going back is one upload
-- [ ] Deploy both, then check a ZZ estimate: page, PDF, approval
+- [x] Reviewed by Tim; merged to `master` (`ceedab3`) — 2026-12-31
+- [x] Live code of both functions saved, then `sundial-service-estimate` and `sundial-service-public` deployed — 2026-12-31
+- [ ] **Live check on a ZZ estimate, NOT done:** it needs a portal login. Labor line, material line × 3, 10% discount, 10% markup, sent with via Manual: `seen` and the PDF link present, lines = Subtotal, no markup on the page or PDF; change a price → `seen` differs, PDF link gone; accept with the old `seen` → 409, still not approved; then archive it. Never send an accept that would succeed (it alerts the office)
+- [ ] Read both functions' logs again after real traffic (only two test requests in the first eight minutes)
 - [ ] harmon-crm `PublicEstimatePage.tsx`, after the backend: accept sends `seen`; on `ESTIMATE_CHANGED` reload and keep the message on screen. Until then approvals work as before and log one line each
 
 ## 2026-12-28 — Service purchase orders (D-099)

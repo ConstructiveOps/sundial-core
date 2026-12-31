@@ -1,6 +1,6 @@
 # Sundial — Progress Log
 
-## 2026-12-31 — Estimate approval check and hidden markup (D-072 am. 24) — built, not merged, not deployed
+## 2026-12-31 — Estimate approval check and hidden markup (D-072 am. 24) — live, live check still to do
 
 **Built** on `fix/estimate-approval-and-markup`.
 - **`lib/estimate-print.js`**: `spreadMarkup` (the markup shared over the printed lines, exact to the cent) and `estimateFingerprint`.
@@ -11,6 +11,10 @@
 **Proof that documents with no markup did not change.** 3,040 made-up estimates, invoices, job reports and photo reports (240 of them PDFs), including ones whose stored totals do not add up, made by the old and the new code: all identical.
 
 **Tests.** Full suite 2,557: 2,555 pass, 2 fail. Both also fail on untouched `master` and are in TASKS: `growth.test.js` "(c) --apply --customers 150" and the `hcp-import.test.js` dry-run test. A new worktree needs `npm ci` and a copy of the git-ignored `migration/demo/probe.json`, or 47 more demo tests fail.
+
+**Live, on Tim's go** (same day). Merged (`ceedab3`), full suite again: 2,555 of 2,557, the same two failures. Live code saved first, both copies matching what AWS was running. Deployed `sundial-service-estimate` at 2:22 PM and `sundial-service-public` at 2:23 PM Arizona. Nothing else.
+
+**After the deploy.** Both functions start and answer: an unknown estimate link gives 404, an office route without a login gives 401. No errors in the logs in the first eight minutes, but those two requests were the only traffic. **The check on a ZZ estimate was not done**, because creating and sending one needs a portal login. It is in TASKS.
 
 ## 2026-12-30 — The first vendor refresh, and the daily one (D-099 am. 3)
 
